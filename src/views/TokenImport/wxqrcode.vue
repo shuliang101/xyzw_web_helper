@@ -283,7 +283,7 @@ const addSelectedRole = async (roleInfo: any) => {
       .replace(/{id}/g, () => String(roleInfo.roleId))
       .replace(/{server}/g, () => String(serverNum) + "服");
 
-    const fileName = `bin-${serverNum}服-${roleIndex}-${roleInfo.roleId}-${finalName}.bin`;
+    const fileName = `bin-${serverNum}服-${roleIndex}-${roleInfo.roleId}-${roleName}.bin`;
 
     if (clubCarMode.value) {
       if (!props.clubCarMemberToken) {
@@ -333,7 +333,8 @@ const addSelectedRole = async (roleInfo: any) => {
       id: tokenId,
       roleId: roleInfo.roleId,
       token: roleToken,
-      name: finalName,
+      // Token 管理列表显示游戏真实角色名，唯一标识仅用于 BIN 文件名。
+      name: roleName,
       server: String(serverNum) + "服",
       roleIndex: roleIndex,
       wsUrl: importForm.wsUrl || "",

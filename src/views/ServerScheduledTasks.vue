@@ -30,7 +30,7 @@
                 {{ task.enabled ? '已启用' : '已禁用' }}
               </n-tag>
               <n-tag type="info" size="small">
-                {{ task.runType === 'daily' ? `每天 ${task.runTime}` : task.cronExpression }}
+                {{ task.runType === 'daily' ? `每天 ${formatRunTimes(task)}` : task.cronExpression }}
               </n-tag>
               <n-tag size="small">{{ getValidBinCount(task.binIds) }} 个角色</n-tag>
             </div>
@@ -81,7 +81,13 @@
         </n-form-item>
 
         <n-form-item v-if="form.runType === 'daily'" label="执行时间" required>
-          <n-time-picker v-model:value="form.runTimeTs" format="HH:mm" style="width: 100%" />
+          <n-space vertical style="width: 100%">
+            <div v-for="(_, index) in form.runTimesTs" :key="index" style="display: flex; gap: 8px; width: 100%">
+              <n-time-picker v-model:value="form.runTimesTs[index]" format="HH:mm" style="flex: 1" />
+              <n-button v-if="form.runTimesTs.length > 1" type="error" secondary @click="removeRunTime(index)">删除</n-button>
+            </div>
+            <n-button dashed @click="addRunTime">添加时间</n-button>
+          </n-space>
         </n-form-item>
 
         <n-form-item v-if="form.runType === 'cron'" label="Cron 表达式" required>
@@ -299,13 +305,18 @@ const hhmmToTimestamp = (hhmm) => {
   return date.getTime()
 }
 
+const formatRunTimes = (task) => {
+  const times = Array.isArray(task.runTimes) && task.runTimes.length ? task.runTimes : (task.runTime ? [task.runTime] : [])
+  return times.join('、')
+}
+
 const showModal = ref(false)
 const editingTask = ref(null)
 const form = reactive({
   name: '',
   runType: 'daily',
-  runTime: '08:00',
-  runTimeTs: null,
+  runTimes: ['08:00'],
+  runTimesTs: [null],
   cronExpression: '0 8 * * *',
   binIds: [],
   selectedTasks: [],
@@ -336,8 +347,8 @@ const fetchTasks = async () => {
 const resetForm = () => {
   form.name = ''
   form.runType = 'daily'
-  form.runTime = '08:00'
-  form.runTimeTs = null
+  form.runTimes = ['08:00']
+  form.runTimesTs = [hhmmToTimestamp('08:00')]
   form.cronExpression = '0 8 * * *'
   form.binIds = []
   form.selectedTasks = []
@@ -358,8 +369,8 @@ const editTask = async (task) => {
   editingTask.value = task
   form.name = task.name
   form.runType = task.runType
-  form.runTime = task.runTime || '08:00'
-  form.runTimeTs = hhmmToTimestamp(form.runTime)
+  form.runTimes = Array.isArray(task.runTimes) && task.runTimes.length ? [...task.runTimes] : [task.runTime || '08:00']
+  form.runTimesTs = form.runTimes.map(hhmmToTimestamp)
   form.cronExpression = task.cronExpression || '0 8 * * *'
   form.binIds = getValidBinIds(task.binIds || [])
   form.selectedTasks = sanitizeSelectedTasks(task.selectedTasks)
@@ -372,16 +383,19 @@ const saveTask = async () => {
   if (!form.name.trim()) { message.warning('请填写任务名称'); return }
   if (form.binIds.length === 0) { message.warning('请至少选择一个角色'); return }
 
-  let runTime = form.runTime
-  if (form.runTimeTs) {
-    const d = new Date(form.runTimeTs)
-    runTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  }
+  const runTimes = form.runTimesTs
+    .map(ts => {
+      if (!ts) return null
+      const d = new Date(ts)
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    })
+    .filter(Boolean)
+  if (form.runType === 'daily' && runTimes.length === 0) { message.warning('请至少添加一个执行时间'); return }
 
   const payload = {
     name: form.name,
     runType: form.runType,
-    runTime: form.runType === 'daily' ? runTime : null,
+    runTimes: form.runType === 'daily' ? runTimes : [],
     cronExpression: form.runType === 'cron' ? form.cronExpression : null,
     binIds: form.binIds,
     selectedTasks: sanitizeSelectedTasks(form.selectedTasks),
@@ -405,6 +419,16 @@ const saveTask = async () => {
   } finally {
     saving.value = false
   }
+}
+
+const addRunTime = () => {
+  form.runTimes.push('08:00')
+  form.runTimesTs.push(hhmmToTimestamp('08:00'))
+}
+
+const removeRunTime = (index) => {
+  form.runTimes.splice(index, 1)
+  form.runTimesTs.splice(index, 1)
 }
 
 const deleteTask = async (id) => {

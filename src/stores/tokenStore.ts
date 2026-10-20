@@ -15,6 +15,7 @@ import {
 } from "@/utils/token";
 import { emitPlus, $emit } from "./events/index.js";
 import router from "@/router";
+import { extractTokenIdentity, getTokenIdentityKey } from "@/utils/tokenIdentity";
 
 const { getArrayBuffer, storeArrayBuffer, deleteArrayBuffer, clearAll } =
   useIndexedDB();
@@ -39,6 +40,9 @@ declare interface TokenData {
   importMethod?: "manual" | "bin" | "url" | "wxQrcode"; // 导入方式：manual（手动）、bin文件或url链接
   sourceUrl?: string; // 当importMethod为url时，存储url链接
   avatar?: string; // 用户头像URL
+  roleId?: string;
+  identitySyncedAt?: string;
+  pinned?: boolean; // 是否置顶
   upgradedToPermanent?: boolean; // 是否升级为长期有效
   upgradedAt?: string; // 升级时间
   updatedAt?: string; // 更新时间
@@ -117,6 +121,10 @@ export const useTokenStore = defineStore("tokens", () => {
   const connectionLocks = ref<LockCtx>({}); // 连接操作锁，防止竞态条件
   const remoteBinSynced = ref(false); // 远程bin是否已同步
   const remoteBinSyncing = ref(false); // 远程bin是否正在同步中
+  const tokenPreferencesSynced = ref(false);
+  const tokenPreferenceSyncing = ref(false);
+  const tokenIdentitiesSynced = ref(false);
+  const tokenIdentitySyncing = ref(false);
 
   // 游戏数据存储
   const gameData = ref({
@@ -141,6 +149,86 @@ export const useTokenStore = defineStore("tokens", () => {
   const selectedTokenRoleInfo = computed(() => {
     return gameData.value.roleInfo;
   });
+
+  // 角色信息回包中的字段在不同版本接口里可能位于 role 或顶层，统一提取后同步到 Token 列表。
+  const saveTokenIdentity = async (token: TokenData, updates: Partial<TokenData>) => {
+    const key = getTokenIdentityKey({ ...token, ...updates });
+    if (!key || !localStorage.getItem("token")) return true;
+    try {
+      const response = await fetch(`/api/token-identities/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          // 只提交本次从游戏回包提取出的字段。空字段交给后端保留已有值，
+          // 避免用本地旧昵称/头像覆盖后端标准资料。
+          roleId: (updates as any).roleId || "",
+          name: updates.name || "",
+          avatar: updates.avatar || "",
+          server: updates.server || "",
+        }),
+      });
+      if (!response.ok) throw new Error(`保存角色身份信息失败: ${response.status}`);
+      return true;
+    } catch (error) {
+      wsLogger.warn("保存角色身份信息到后端失败", error);
+      return false;
+    }
+  };
+
+  const syncTokenIdentities = async (force = false) => {
+    if (tokenIdentitySyncing.value || (!force && tokenIdentitiesSynced.value)) return;
+    if (!localStorage.getItem("token")) return;
+    tokenIdentitySyncing.value = true;
+    try {
+      const response = await fetch("/api/token-identities", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      if (!response.ok) throw new Error(`加载角色信息失败: ${response.status}`);
+      const payload = await response.json();
+      const identities = Array.isArray(payload?.identities) ? payload.identities : [];
+      const byKey = new Map(identities.map((item: any) => [String(item.tokenKey), item]));
+      for (const token of gameTokens.value) {
+        const identity = byKey.get(getTokenIdentityKey(token));
+        if (!identity) continue;
+        const updates: Partial<TokenData> = {};
+        if (identity.name && identity.name !== token.name) updates.name = identity.name;
+        if (identity.avatar && identity.avatar !== token.avatar) updates.avatar = identity.avatar;
+        if (identity.server && identity.server !== token.server) updates.server = identity.server;
+        if (identity.roleId && (token as any).roleId !== identity.roleId) (updates as any).roleId = identity.roleId;
+        if (Object.keys(updates).length) updateToken(token.id, updates);
+      }
+      tokenIdentitiesSynced.value = true;
+    } catch (error) {
+      wsLogger.warn("同步后端角色信息失败，继续使用本地角色信息", error);
+    } finally {
+      tokenIdentitySyncing.value = false;
+    }
+  };
+
+  const syncTokenIdentity = async (tokenId: string, body: any) => {
+    const token = gameTokens.value.find((item) => item.id === tokenId);
+    if (!token || !body) return false;
+    const identity = extractTokenIdentity(body) as Partial<TokenData>;
+    if (!Object.keys(identity).length) return false;
+    const updates: Partial<TokenData> = {};
+    if (identity.name && identity.name !== token.name) updates.name = identity.name;
+    if (identity.avatar && identity.avatar !== token.avatar) updates.avatar = identity.avatar;
+    if (identity.server && identity.server !== token.server) updates.server = identity.server;
+    if (identity.roleId && identity.roleId !== token.roleId) updates.roleId = identity.roleId;
+    // 登录后以后端保存结果为准：先写后端，成功后再更新本地，避免后端写入失败时
+    // 页面显示出一份实际上没有持久化的角色资料。
+    const saved = await saveTokenIdentity({ ...token, ...updates }, identity);
+    if (!saved) return false;
+    if (Object.keys(updates).length) {
+      updateToken(tokenId, updates);
+      wsLogger.debug(`同步角色身份信息 [${tokenId}]`, updates);
+    }
+    updateToken(tokenId, { identitySyncedAt: new Date().toISOString() });
+    return true;
+  };
 
   const readStatisticsValue = (stats: any, key: string) => {
     if (!stats) return undefined;
@@ -251,11 +339,18 @@ export const useTokenStore = defineStore("tokens", () => {
       sourceUrl: tokenData.sourceUrl || null, // Token来源URL（用于刷新）
       importMethod: tokenData.importMethod || "manual", // 导入方式：manual 或 url
       avatar: tokenData.avatar || "", // 用户头像
+      roleId: tokenData.roleId,
+      pinned: tokenData.pinned ?? false,
       binId: tokenData.binId,
       binOriginalName: tokenData.binOriginalName || "",
     };
 
     gameTokens.value.push(newToken);
+    if (localStorage.getItem("token")) {
+      syncTokenPreferences(true).catch((error) =>
+        wsLogger.warn("新增 Token 后同步置顶状态失败", error),
+      );
+    }
     return newToken;
   };
 
@@ -280,7 +375,98 @@ export const useTokenStore = defineStore("tokens", () => {
     return true;
   };
 
+  const getTokenPreferenceKey = (token: Partial<TokenData> | null | undefined) => {
+    if (!token) return "";
+    if (token.binId !== undefined && token.binId !== null && String(token.binId).trim()) {
+      return `bin:${String(token.binId)}`;
+    }
+    return token.id ? `local:${String(token.id)}` : "";
+  };
+
+  const syncTokenPreferences = async (force = false) => {
+    if (tokenPreferenceSyncing.value || (!force && tokenPreferencesSynced.value)) return;
+    if (!localStorage.getItem("token")) return;
+    if (!gameTokens.value.length && !force) return;
+    tokenPreferenceSyncing.value = true;
+    try {
+      const response = await fetch("/api/token-preferences", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      if (!response.ok) throw new Error(`加载 Token 置顶状态失败: ${response.status}`);
+      const payload = await response.json();
+      const preferences = Array.isArray(payload?.preferences) ? payload.preferences : [];
+      const byKey = new Map(preferences.map((item: any) => [String(item.tokenKey), Boolean(item.pinned)]));
+      const localPinnedTokens = gameTokens.value.filter((token) => Boolean(token.pinned));
+      for (const token of gameTokens.value) {
+        const key = getTokenPreferenceKey(token);
+        if (byKey.has(key)) {
+          const pinned = byKey.get(key);
+          if (Boolean(token.pinned) !== pinned) updateToken(token.id, { pinned });
+        }
+      }
+      // 一次性迁移旧本地置顶状态；后端已有值始终优先。
+      for (const token of localPinnedTokens) {
+        const key = getTokenPreferenceKey(token);
+        if (key && !byKey.has(key)) {
+          await fetch(`/api/token-preferences/${encodeURIComponent(key)}`, {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem("token")}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ pinned: true }),
+          });
+          byKey.set(key, true);
+        }
+      }
+      tokenPreferencesSynced.value = true;
+    } catch (error) {
+      wsLogger.warn("同步 Token 置顶状态失败，继续使用本地状态", error);
+    } finally {
+      tokenPreferenceSyncing.value = false;
+    }
+  };
+
+  const setTokenPinned = async (tokenId: string, pinned: boolean) => {
+    const token = gameTokens.value.find((item) => item.id === tokenId);
+    if (!token) return false;
+    const key = getTokenPreferenceKey(token);
+    if (!key) return false;
+    const previous = Boolean(token.pinned);
+    updateToken(tokenId, { pinned });
+    try {
+      const response = await fetch(`/api/token-preferences/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ pinned }),
+      });
+      if (!response.ok) throw new Error(`保存 Token 置顶状态失败: ${response.status}`);
+      return true;
+    } catch (error) {
+      updateToken(tokenId, { pinned: previous });
+      throw error;
+    }
+  };
+
+  const removeTokenPreference = async (token: Partial<TokenData> | null | undefined) => {
+    const key = getTokenPreferenceKey(token);
+    if (!key || !localStorage.getItem("token")) return;
+    try {
+      await fetch(`/api/token-preferences/${encodeURIComponent(key)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+    } catch (error) {
+      wsLogger.warn("清理 Token 置顶状态失败", error);
+    }
+  };
+
   const removeToken = async (tokenId: string) => {
+    const token = gameTokens.value.find((item) => item.id === tokenId);
+    await removeTokenPreference(token);
     gameTokens.value = gameTokens.value.filter((token) => token.id !== tokenId);
 
     // 关闭对应的WebSocket连接
@@ -516,15 +702,7 @@ export const useTokenStore = defineStore("tokens", () => {
 
       if (cmd === "role_getroleinforesp") {
         syncRandomSeedFromStatistics(tokenId, body, client);
-
-        // 更新头像
-        if (body?.role?.headImg) {
-          const token = gameTokens.value.find((t) => t.id === tokenId);
-          if (token && token.avatar !== body.role.headImg) {
-            updateToken(tokenId, { avatar: body.role.headImg });
-            wsLogger.debug(`更新头像 [${tokenId}]: ${body.role.headImg}`);
-          }
-        }
+        await syncTokenIdentity(tokenId, body);
       }
 
       emitPlus(cmd, {
@@ -1152,6 +1330,7 @@ export const useTokenStore = defineStore("tokens", () => {
       if (roleInfo) {
         gameData.value.roleInfo = roleInfo;
         gameData.value.lastUpdated = new Date().toISOString();
+        await syncTokenIdentity(tokenId, roleInfo);
         gameLogger.verbose("角色信息已通过 Promise 更新");
       }
 
@@ -1548,6 +1727,12 @@ export const useTokenStore = defineStore("tokens", () => {
 
     // 清理过期token
     cleanExpiredTokens();
+    syncTokenPreferences().catch((error) =>
+      wsLogger.warn("Token 置顶状态初始化失败", error),
+    );
+    syncTokenIdentities().catch((error) =>
+      wsLogger.warn("Token 角色信息初始化失败", error),
+    );
     refreshTokensIfNeeded().catch((error) =>
       wsLogger.error("Token自动刷新失败", error),
     );
@@ -1784,7 +1969,9 @@ export const useTokenStore = defineStore("tokens", () => {
     bin: any,
   ) => {
     const serverName = deriveServerFromBin(bin);
-    const existingToken = gameTokens.value.find((t) => t.name === roleName);
+    const existingToken = gameTokens.value.find((t) =>
+      (bin?.id !== undefined && String(t.binId) === String(bin.id)) || t.name === roleName,
+    );
     if (existingToken) {
       existingToken.token = tokenValue;
       existingToken.binId = bin?.id ?? existingToken.binId;
@@ -1808,6 +1995,7 @@ export const useTokenStore = defineStore("tokens", () => {
         binId: bin?.id,
         binOriginalName: bin?.originalName || "",
         importMethod: "bin",
+        roleId: bin?.roleId ? String(bin.roleId) : undefined,
         updatedAt: new Date().toISOString(),
       };
       gameTokens.value.push(newToken);
@@ -1918,6 +2106,8 @@ export const useTokenStore = defineStore("tokens", () => {
       if (restoredCount > 0) {
         setDefaultTokenIfNeeded();
       }
+      await syncTokenPreferences(true);
+      await syncTokenIdentities(true);
       return { restored: restoredCount > 0 };
     } catch (error) {
       console.error("同步远程bin失败", error);
@@ -1977,6 +2167,10 @@ export const useTokenStore = defineStore("tokens", () => {
     remoteBinSyncing,
     remoteBinSynced,
     refreshTokenFromSavedBin,
+    syncTokenPreferences,
+    setTokenPinned,
+    syncTokenIdentities,
+    syncTokenIdentity,
 
     //游戏内发送消息方法
     sendMessageToLegion,

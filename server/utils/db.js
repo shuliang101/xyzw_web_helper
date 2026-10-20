@@ -54,6 +54,33 @@ db.prepare(`
 `).run()
 
 db.prepare(`
+  CREATE TABLE IF NOT EXISTS token_preferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    token_key TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, token_key),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )
+`).run()
+
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS token_identities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    token_key TEXT NOT NULL,
+    role_id TEXT,
+    name TEXT,
+    avatar TEXT,
+    server TEXT,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, token_key),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )
+`).run()
+
+db.prepare(`
   CREATE TABLE IF NOT EXISTS user_activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,

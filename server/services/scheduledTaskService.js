@@ -3,6 +3,25 @@
  */
 import db from '../utils/db.js'
 
+const normalizeRunTimes = (value) => {
+  const values = Array.isArray(value) ? value : (value ? [value] : [])
+  return [...new Set(values
+    .map(item => String(item).trim())
+    .filter(item => /^([01]\d|2[0-3]):[0-5]\d$/.test(item)))]
+    .sort()
+}
+
+const parseRunTimes = (value) => {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return normalizeRunTimes(parsed)
+  } catch {
+    // 兼容旧版本直接存储的单个 HH:mm
+    return normalizeRunTimes(value)
+  }
+}
+
 const mapTask = (row) => {
   if (!row) return null
   return {
@@ -10,7 +29,9 @@ const mapTask = (row) => {
     userId: row.user_id,
     name: row.name,
     runType: row.run_type,
-    runTime: row.run_time,
+    runTimes: parseRunTimes(row.run_time),
+    // 保留旧字段，方便旧客户端平滑升级
+    runTime: parseRunTimes(row.run_time)[0] || null,
     cronExpression: row.cron_expression,
     binIds: JSON.parse(row.token_ids || '[]'),   // 存储 bin 文件 ID 数组
     selectedTasks: JSON.parse(row.selected_tasks || '[]'),
@@ -62,7 +83,7 @@ export const createTask = (userId, data) => {
     userId,
     data.name,
     data.runType,
-    data.runTime || null,
+    JSON.stringify(normalizeRunTimes(data.runTimes ?? data.runTime)),
     data.cronExpression || null,
     JSON.stringify(data.binIds || []),
     JSON.stringify(data.selectedTasks || []),
@@ -83,7 +104,10 @@ export const updateTask = (userId, taskId, data) => {
 
   if (data.name !== undefined) { fields.push('name = ?'); values.push(data.name) }
   if (data.runType !== undefined) { fields.push('run_type = ?'); values.push(data.runType) }
-  if (data.runTime !== undefined) { fields.push('run_time = ?'); values.push(data.runTime) }
+  if (data.runTimes !== undefined || data.runTime !== undefined) {
+    fields.push('run_time = ?')
+    values.push(JSON.stringify(normalizeRunTimes(data.runTimes ?? data.runTime)))
+  }
   if (data.cronExpression !== undefined) { fields.push('cron_expression = ?'); values.push(data.cronExpression) }
   if (data.binIds !== undefined) { fields.push('token_ids = ?'); values.push(JSON.stringify(data.binIds)) }
   if (data.selectedTasks !== undefined) { fields.push('selected_tasks = ?'); values.push(JSON.stringify(data.selectedTasks)) }

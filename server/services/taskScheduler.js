@@ -12,7 +12,7 @@ const allowedTaskNames = new Set(['startBatch', 'climbTower'])
 
 class TaskScheduler {
   constructor() {
-    this.jobs = new Map() // taskId -> cron.ScheduledTask
+    this.jobs = new Map() // taskId -> cron.ScheduledTask[]
     this.runningTasks = new Set() // 正在执行的 taskId
   }
 
@@ -24,7 +24,7 @@ class TaskScheduler {
   reload() {
     console.log('[Scheduler] 重新加载定时任务...')
     for (const [, job] of this.jobs) {
-      job.stop()
+      ;(Array.isArray(job) ? job : [job]).forEach(item => item.stop())
     }
     this.jobs.clear()
     this._loadAndRegister()
@@ -32,7 +32,7 @@ class TaskScheduler {
 
   stop() {
     for (const [, job] of this.jobs) {
-      job.stop()
+      ;(Array.isArray(job) ? job : [job]).forEach(item => item.stop())
     }
     this.jobs.clear()
     console.log('[Scheduler] 调度器已停止')
@@ -50,35 +50,38 @@ class TaskScheduler {
     }
   }
 
-  _buildCronExpression(task) {
+  _buildCronExpressions(task) {
     if (task.runType === 'cron' && task.cronExpression) {
-      return task.cronExpression
+      return [task.cronExpression]
     }
-    if (task.runType === 'daily' && task.runTime) {
-      const [hour, minute] = task.runTime.split(':')
-      return `${minute} ${hour} * * *`
+    if (task.runType === 'daily' && (task.runTimes?.length || task.runTime)) {
+      const times = task.runTimes?.length ? task.runTimes : [task.runTime]
+      return times.map(time => {
+        const [hour, minute] = time.split(':')
+        return `${minute} ${hour} * * *`
+      })
     }
     return null
   }
 
   _registerTask(task) {
-    const cronExpr = this._buildCronExpression(task)
-    if (!cronExpr) {
+    const cronExprs = this._buildCronExpressions(task)
+    if (!cronExprs?.length) {
       console.warn(`[Scheduler] 任务 ${task.id} (${task.name}) 没有有效的调度表达式，跳过`)
       return
     }
 
-    if (!cron.validate(cronExpr)) {
-      console.warn(`[Scheduler] 任务 ${task.id} (${task.name}) cron 表达式无效: ${cronExpr}，跳过`)
+    if (cronExprs.some(expr => !cron.validate(expr))) {
+      console.warn(`[Scheduler] 任务 ${task.id} (${task.name}) cron 表达式无效: ${cronExprs.join(', ')}，跳过`)
       return
     }
 
-    const job = cron.schedule(cronExpr, () => {
+    const jobs = cronExprs.map(cronExpr => cron.schedule(cronExpr, () => {
       this._executeTask(task.id, task.name)
-    }, { timezone: 'Asia/Shanghai' })
+    }, { timezone: 'Asia/Shanghai' }))
 
-    this.jobs.set(task.id, job)
-    console.log(`[Scheduler] 注册任务: ${task.name} (${cronExpr})`)
+    this.jobs.set(task.id, jobs)
+    console.log(`[Scheduler] 注册任务: ${task.name} (${cronExprs.join(', ')})`)
   }
 
   async _executeTask(taskId, taskName) {

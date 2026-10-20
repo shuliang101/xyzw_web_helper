@@ -81,7 +81,7 @@
       <!-- Token列表 -->
       <div v-if="tokenStore.hasTokens" class="tokens-section">
         <div class="section-header">
-          <n-space align="center">
+          <n-space align="center" class="section-filters">
             <h2>我的Token列表 ({{ tokenStore.gameTokens.length }}个)</h2>
             <n-input
               v-model:value="tokenSearch"
@@ -90,6 +90,15 @@
               placeholder="搜索账号、服务器或备注"
               style="width: 220px"
             />
+            <n-button
+              size="small"
+              :type="pinnedOnly ? 'warning' : 'default'"
+              :aria-pressed="pinnedOnly"
+              @click="pinnedOnly = !pinnedOnly"
+            >
+              <template #icon><n-icon><Pin /></n-icon></template>
+              仅置顶
+            </n-button>
             <n-radio-group v-model:value="viewMode" size="small">
               <n-radio-button value="list">列表</n-radio-button>
               <n-radio-button value="card">卡片</n-radio-button>
@@ -136,6 +145,18 @@
               添加Token
             </n-button>
 
+            <n-button
+              type="info"
+              :loading="syncingAllInfo"
+              :disabled="syncingAllInfo || tokenStore.gameTokens.length === 0"
+              @click="updateAllTokenInfo"
+            >
+              <template #icon>
+                <n-icon><Refresh /></n-icon>
+              </template>
+              同步角色信息
+            </n-button>
+
             <n-dropdown :options="bulkOptions" @select="handleBulkAction">
               <n-button>
                 <template #icon>
@@ -165,6 +186,20 @@
           >
             <template #title>
               <a-space class="token-name" align="center">
+                <n-button
+                  text
+                  size="small"
+                  :type="token.pinned ? 'warning' : 'default'"
+                  :title="token.pinned ? '取消置顶' : '置顶'"
+                  :aria-label="token.pinned ? '取消置顶' : '置顶'"
+                  :aria-pressed="Boolean(token.pinned)"
+                  @dragstart.stop.prevent
+                  @click.stop="toggleTokenPin(token)"
+                >
+                  <template #icon>
+                    <n-icon><component :is="token.pinned ? Pin : PinOutline" /></n-icon>
+                  </template>
+                </n-button>
                 <n-avatar
                   v-if="token.avatar"
                   :src="token.avatar"
@@ -360,6 +395,20 @@
             <n-space justify="space-between" align="center" :wrap="false" class="token-list-row">
               <!-- Info -->
               <n-space align="center" :size="6">
+                <n-button
+                  size="small"
+                  quaternary
+                  :type="token.pinned ? 'warning' : 'default'"
+                  :title="token.pinned ? '取消置顶' : '置顶'"
+                  :aria-label="token.pinned ? '取消置顶' : '置顶'"
+                  :aria-pressed="Boolean(token.pinned)"
+                  @dragstart.stop.prevent
+                  @click.stop="toggleTokenPin(token)"
+                >
+                  <template #icon>
+                    <n-icon><component :is="token.pinned ? Pin : PinOutline" /></n-icon>
+                  </template>
+                </n-button>
                 <!-- 连接状态 - 移动到最前端显示 -->
                 <div style="min-width: 65px">
                   <a-badge
@@ -539,6 +588,10 @@
             </n-space>
           </n-card>
         </div>
+        <n-empty
+          v-if="sortedTokens.length === 0"
+          :description="pinnedOnly ? '没有符合条件的置顶 Token' : '没有找到匹配的 Token'"
+        />
       </div>
 
       <!-- 空状态 -->
@@ -630,6 +683,8 @@ import {
   Home,
   Key,
   Menu,
+  Pin,
+  PinOutline,
   Refresh,
   Star,
   TrashBin,
@@ -685,6 +740,7 @@ const editBinFileName = ref("");
 const importMethod = ref("wxQrcode");
 const refreshingTokens = ref(new Set());
 const connectingTokens = ref(new Set());
+const syncingAllInfo = ref(false);
 // 从localStorage读取上次的视图模式，默认为列表视图
 const viewMode = ref(localStorage.getItem("tokenViewMode") || "list");
 const dragIndex = ref(null);
@@ -693,6 +749,7 @@ const dragIndex = ref(null);
 const editingRemark = ref(null); // 当前正在编辑备注的tokenId
 const tempRemarks = ref({}); // 临时保存编辑中的备注内容
 const tokenSearch = ref("");
+const pinnedOnly = ref(false);
 
 // 监听视图模式变化，保存到localStorage
 watch(viewMode, (newViewMode) => {
@@ -714,14 +771,27 @@ const sortConfig = ref(
 const sortedTokens = computed(() => {
   const keyword = tokenSearch.value.trim().toLowerCase();
   const source = tokenStore.gameTokens.filter((token) => {
+    if (pinnedOnly.value && !token.pinned) return false;
     if (!keyword) return true;
     return [token.name, token.server, token.remark]
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(keyword));
   });
-  if (sortConfig.value.field === "manual") return source;
+  if (sortConfig.value.field === "manual") {
+    return source
+      .map((token, index) => ({ token, index }))
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.token.pinned)) - Number(Boolean(a.token.pinned)) ||
+          a.index - b.index,
+      )
+      .map(({ token }) => token);
+  }
 
   return [...source].sort((tokenA, tokenB) => {
+    const pinnedDifference =
+      Number(Boolean(tokenB.pinned)) - Number(Boolean(tokenA.pinned));
+    if (pinnedDifference !== 0) return pinnedDifference;
     let valueA, valueB;
 
     // 根据排序字段获取比较值
@@ -799,13 +869,27 @@ const handleDrop = (index, event) => {
   // 这样可以确保用户看到的顺序就是最终保存的顺序
   const currentTokens = [...sortedTokens.value];
   const draggedItem = currentTokens[dragIndex.value];
+  const targetItem = currentTokens[index];
+  if (!draggedItem || !targetItem) {
+    dragIndex.value = null;
+    return;
+  }
+  if (Boolean(draggedItem.pinned) !== Boolean(targetItem.pinned)) {
+    dragIndex.value = null;
+    message.info("置顶角色固定显示在前面，可在同类角色之间拖动排序");
+    return;
+  }
 
   // 移动元素
   currentTokens.splice(dragIndex.value, 1);
   currentTokens.splice(index, 0, draggedItem);
 
-  // 更新 store
-  tokenStore.gameTokens = currentTokens;
+  // 只调整当前可见角色的位置，保留搜索和筛选隐藏的角色。
+  const visibleIds = new Set(currentTokens.map((token) => token.id));
+  let visibleIndex = 0;
+  tokenStore.gameTokens = tokenStore.gameTokens.map((token) =>
+    visibleIds.has(token.id) ? currentTokens[visibleIndex++] : token,
+  );
 
   // 切换到手动排序模式，防止自动排序打乱顺序
   sortConfig.value.field = "manual";
@@ -885,7 +969,7 @@ const handleEditBinChange = async (event) => {
 
 const bulkOptions = [
   { label: "刷新所有Token", key: "refreshAll" },
-  { label: "更新token信息", key: "updateInfo" },
+  { label: "同步角色信息", key: "updateInfo" },
   { label: "导出所有Token", key: "export" },
   { label: "导入Token文件", key: "import" },
   { label: "清理过期Token", key: "clean" },
@@ -932,7 +1016,14 @@ const parseBinMetaFromName = (fileName = "") => {
 const pickBestRemoteBin = (bins, token) => {
   if (!Array.isArray(bins) || !bins.length) return null;
 
+  // Token 与远程 BIN 已建立绑定时必须按 ID 命中，避免同服多个角色被错误匹配。
+  if (token?.binId !== undefined && token?.binId !== null) {
+    const byId = bins.find((bin) => String(bin?.id) === String(token.binId));
+    if (byId) return byId;
+  }
+
   const tokenName = String(token?.name || "").trim();
+  const tokenBinName = String(token?.binOriginalName || "").trim();
   const tokenServer = normalizeServerValue(token?.server);
 
   const scored = bins.map((bin) => {
@@ -952,6 +1043,7 @@ const pickBestRemoteBin = (bins, token) => {
     const binName = String(bin?.name || "").trim();
 
     let score = 0;
+    if (tokenBinName && nameCandidates.includes(tokenBinName)) score += 200;
     if (tokenName) {
       if (metaRoleName && metaRoleName === tokenName) score += 100;
       if (binName && binName === tokenName) score += 60;
@@ -1318,6 +1410,14 @@ const getServerTagColor = (tokenId) => {
 const getTokenActions = (token) => {
   const actions = [
     {
+      label: token.pinned ? "取消置顶" : "置顶",
+      key: "toggle-pin",
+      icon: () =>
+        h(NIcon, null, {
+          default: () => h(token.pinned ? Pin : PinOutline),
+        }),
+    },
+    {
       label: "编辑",
       key: "edit",
       icon: () => h(NIcon, null, { default: () => h(Create) }),
@@ -1344,6 +1444,9 @@ const getTokenActions = (token) => {
 
 const handleTokenAction = async (key, token) => {
   switch (key) {
+    case "toggle-pin":
+      await toggleTokenPin(token);
+      break;
     case "edit":
       editToken(token);
       break;
@@ -1353,6 +1456,20 @@ const handleTokenAction = async (key, token) => {
     case "delete":
       deleteToken(token);
       break;
+  }
+};
+
+const toggleTokenPin = async (token) => {
+  const nextPinned = !Boolean(token.pinned);
+  try {
+    if (localStorage.getItem("token")) {
+      await tokenStore.setTokenPinned(token.id, nextPinned);
+    } else {
+      tokenStore.updateToken(token.id, { pinned: nextPinned });
+    }
+    message.success(nextPinned ? `已置顶 ${token.name}` : `已取消置顶 ${token.name}`);
+  } catch (error) {
+    message.error(error?.message || "置顶状态保存失败");
   }
 };
 
@@ -1679,9 +1796,20 @@ const clearAllTokens = () => {
   });
 };
 
-// 一键连接更新所有token信息
+const waitForTokenConnection = async (tokenId, timeout = 15000) => {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeout) {
+    const status = tokenStore.getWebSocketStatus(tokenId);
+    if (status === "connected") return true;
+    if (status === "error") return false;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return tokenStore.getWebSocketStatus(tokenId) === "connected";
+};
+
+// 一键串行同步所有 Token 的真实角色名称、头像和服务器信息
 const updateAllTokenInfo = async () => {
-  if (tokenStore.gameTokens.length === 0) {
+  if (syncingAllInfo.value || tokenStore.gameTokens.length === 0) {
     message.warning("没有可更新的Token");
     return;
   }
@@ -1693,6 +1821,8 @@ const updateAllTokenInfo = async () => {
     positiveText: "开始更新",
     negativeText: "取消",
     onPositiveClick: async () => {
+      if (syncingAllInfo.value) return;
+      syncingAllInfo.value = true;
       try {
         let successCount = 0;
         let failCount = 0;
@@ -1709,26 +1839,42 @@ const updateAllTokenInfo = async () => {
         // 顺序处理每个token
         for (let i = 0; i < tokenStore.gameTokens.length; i++) {
           const token = tokenStore.gameTokens[i];
+          const initialStatus = tokenStore.getWebSocketStatus(token.id);
+          const wasConnected = initialStatus === "connected";
+          const hadActiveConnection = initialStatus === "connected" || initialStatus === "connecting";
+          const nextConnecting = new Set(connectingTokens.value);
+          nextConnecting.add(token.id);
+          connectingTokens.value = nextConnecting;
 
           // 更新进度显示
-          loadingMessage.content = `正在更新Token信息 (${i + 1}/${totalTokens}): ${token.name}`;
+          loadingMessage.content = `正在同步角色信息 (${i + 1}/${totalTokens}): ${token.name}`;
 
           try {
-            // 连接token获取角色信息
-            await tokenStore.selectToken(token.id);
+            if (!hadActiveConnection) {
+              await tokenStore.createWebSocketConnection(token.id, token.token, token.wsUrl);
+            }
+            const connected = await waitForTokenConnection(token.id);
+            if (!connected) throw new Error("连接失败或超时");
 
-            // 等待1秒确保角色信息已获取（可根据实际情况调整）
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-
-            // 断开连接
-            tokenStore.closeWebSocketConnection(token.id);
+            const roleInfo = await tokenStore.sendGetRoleInfo(token.id);
+            const role = roleInfo?.role || roleInfo?.roleInfo?.role || roleInfo?.roleInfo || roleInfo;
+            if (!role || typeof role !== "object") {
+              throw new Error("未获取到角色信息");
+            }
+            const identitySaved = await tokenStore.syncTokenIdentity(token.id, roleInfo);
+            if (!identitySaved && localStorage.getItem("token")) {
+              throw new Error("角色信息保存到后端失败");
+            }
 
             successCount++;
-            message.success(`Token "${token.name}" 信息更新成功`);
           } catch (error) {
             console.error(`更新Token "${token.name}" 失败:`, error);
             failCount++;
-            message.error(`Token "${token.name}" 信息更新失败`);
+          } finally {
+            if (!wasConnected) tokenStore.closeWebSocketConnection(token.id);
+            const next = new Set(connectingTokens.value);
+            next.delete(token.id);
+            connectingTokens.value = next;
           }
 
           // 添加短暂延迟，避免服务器压力过大
@@ -1742,16 +1888,14 @@ const updateAllTokenInfo = async () => {
 
         // 显示结果
         if (failCount === 0) {
-          message.success(
-            `所有Token信息更新完成！成功更新 ${successCount} 个Token`,
-          );
+          message.success(`角色信息同步完成！成功 ${successCount} 个Token`);
         } else {
-          message.warning(
-            `Token信息更新完成，成功 ${successCount} 个，失败 ${failCount} 个`,
-          );
+          message.warning(`角色信息同步完成，成功 ${successCount} 个，失败 ${failCount} 个`);
         }
       } catch (error) {
         message.error("更新过程中发生错误: " + error.message);
+      } finally {
+        syncingAllInfo.value = false;
       }
     },
   });
@@ -2228,6 +2372,8 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
   margin-bottom: var(--spacing-xl);
   position: sticky;
   top: 0;
@@ -2243,15 +2389,28 @@ onUnmounted(() => {
     font-size: var(--font-size-xl);
     margin: 0;
   }
+
+  // 左侧筛选和排序区域可压缩，右侧操作按钮保持完整宽度，空间不足时自动换行。
+  .section-filters {
+    flex: 1 1 600px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
 }
 
 .header-actions {
   display: flex;
   gap: var(--spacing-md);
-  max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  flex: 0 0 auto;
   flex-wrap: nowrap;
+  align-items: center;
+}
+
+@media (max-width: 1100px) {
+  .header-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
 }
 
 .tokens-grid {

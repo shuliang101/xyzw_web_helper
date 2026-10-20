@@ -163,6 +163,23 @@ const api = {
     remove: key => request.delete(`/storage/${encodeURIComponent(key)}`),
   },
 
+  tokenPreferences: {
+    list: () => request.get('/token-preferences'),
+    set: (tokenKey, pinned) => request.put(
+      `/token-preferences/${encodeURIComponent(tokenKey)}`,
+      { pinned },
+    ),
+    remove: tokenKey => request.delete(`/token-preferences/${encodeURIComponent(tokenKey)}`),
+  },
+
+  tokenIdentities: {
+    list: () => request.get('/token-identities'),
+    set: (tokenKey, identity) => request.put(
+      `/token-identities/${encodeURIComponent(tokenKey)}`,
+      identity,
+    ),
+  },
+
   activity: {
     list: (limit = 10) => request.get('/activity', { params: { limit } }),
   },

@@ -76,7 +76,7 @@ import {
 
 import PQueue from "p-queue";
 import useIndexedDB from "@/hooks/useIndexedDB";
-import { getTokenId, transformToken } from "@/utils/token";
+import { getTokenId, transformToken, getServerList } from "@/utils/token";
 
 const $emit = defineEmits(["cancel", "ok"]);
 
@@ -146,7 +146,28 @@ const uploadBin = (binFile: File) => {
       // console.log('转换Token:', userToken);
       const tokenId = getTokenId(userToken);
       const roleToken = await transformToken(userToken);
-      const roleName = roleMeta.roleName || binFile.name.split(".")?.[0] || "";
+      let roleName = roleMeta.roleName || binFile.name.split(".")?.[0] || "";
+      let roleServer = roleMeta.server ? `${roleMeta.server}服` : "";
+      try {
+        const parsed = JSON.parse(await getServerList(userToken));
+        const roles = parsed && typeof parsed === "object" ? Object.values(parsed) as any[] : [];
+        const expectedServerId = roleMeta.server && roleMeta.roleIndex !== ""
+          ? Number(roleMeta.server) + 27 + Number(roleMeta.roleIndex) * 1000000
+          : null;
+        const matched = roles.find((item: any) =>
+          (roleMeta.roleId && String(item?.roleId) === String(roleMeta.roleId)) &&
+          (expectedServerId === null || Number(item?.serverId) === expectedServerId),
+        ) || roles.find((item: any) => roleMeta.roleId && String(item?.roleId) === String(roleMeta.roleId));
+        if (matched?.name) roleName = String(matched.name).trim();
+        if (matched?.serverId !== undefined) {
+          let serverId = Number(matched.serverId);
+          if (serverId >= 2000000) serverId -= 2000000;
+          else if (serverId >= 1000000) serverId -= 1000000;
+          roleServer = `${serverId - 27}服`;
+        }
+      } catch (error) {
+        console.warn("获取 BIN 真实角色信息失败，使用文件名兜底:", error);
+      }
       // 刷新indexDB数据库token数据
       const saved = await storeArrayBuffer(tokenId, userToken);
       if (!saved) {
@@ -171,7 +192,7 @@ const uploadBin = (binFile: File) => {
         id: tokenId,
         token: roleToken,
         name: roleName,
-        server: roleMeta.server + "" + roleMeta.roleIndex || "",
+        server: roleServer,
         wsUrl: importForm.wsUrl || "",
         importMethod: "bin",
       });

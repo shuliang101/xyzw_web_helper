@@ -241,7 +241,8 @@ const addSelectedRole = async (roleInfo: any) => {
       id: tokenId,
       roleId: roleInfo.roleId,
       token: roleToken,
-      name: finalName,
+      // Token 管理列表显示游戏真实角色名，唯一标识仅用于 BIN 文件名。
+      name: roleName,
       server: String(serverNum) + "\u670d",
       roleIndex: roleIndex,
       wsUrl: importForm.wsUrl || "",
@@ -249,7 +250,7 @@ const addSelectedRole = async (roleInfo: any) => {
     });
     selectedRoleBinPayloads.value[tokenId] = {
       buffer: newBinBuffer,
-      fileName: `bin-${serverNum}\u670d-${roleIndex}-${roleInfo.roleId}-${finalName}.bin`,
+      fileName: `bin-${serverNum}\u670d-${roleIndex}-${roleInfo.roleId}-${roleName}.bin`,
     };
     message.success(`已添加角色: ${finalName}`);
 
