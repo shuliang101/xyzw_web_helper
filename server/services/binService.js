@@ -84,10 +84,10 @@ export const saveBinRecord = (userId, file, options = {}) => {
   const createdAt = new Date().toISOString()
   const transaction = db.transaction(() => {
     const stmt = db.prepare(`
-      INSERT INTO bins (user_id, original_name, stored_name, file_path, size, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO bins (user_id, original_name, stored_name, file_path, size, role_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `)
-    const result = stmt.run(userId, originalName, storedName, destination, file.size, createdAt)
+    const result = stmt.run(userId, originalName, storedName, destination, file.size, newRoleId || null, createdAt)
     const createdBin = mapBin({
       id: result.lastInsertRowid,
       user_id: userId,
@@ -95,6 +95,7 @@ export const saveBinRecord = (userId, file, options = {}) => {
       stored_name: storedName,
       file_path: destination,
       size: file.size,
+      role_id: newRoleId || null,
       created_at: createdAt
     })
 

@@ -9,6 +9,7 @@ import activityRoutes from './activityRoutes.js'
 import warrankRoutes from './warrankRoutes.js'
 import scheduledTaskRoutes from './scheduledTaskRoutes.js'
 import clubCarRoutes from './clubCarRoutes.js'
+import clubCampRoutes from './clubCampRoutes.js'
 
 const router = Router()
 
@@ -22,5 +23,6 @@ router.use('/activity', activityRoutes)
 router.use('/warrank', warrankRoutes)
 router.use('/scheduled-tasks', scheduledTaskRoutes)
 router.use('/club-car', clubCarRoutes)
+router.use('/club-camp', clubCampRoutes)
 
 export default router

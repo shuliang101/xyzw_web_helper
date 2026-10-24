@@ -163,6 +163,16 @@ const myRoutes = [
           requiresAdmin: true,
         },
       },
+      {
+        path: 'club-camp',
+        name: 'AdminClubCampSystem',
+        component: () => import('@/views/ClubCampSystem.vue'),
+        meta: {
+          title: 'Club Camp System',
+          requiresAuth: true,
+          requiresAdmin: true,
+        },
+      },
       ...generatedRoutes,
     ],
   },

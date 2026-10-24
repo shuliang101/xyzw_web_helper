@@ -98,6 +98,14 @@ request.interceptors.response.use(
       }
     }
 
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return Promise.reject({
+        success: false,
+        status: null,
+        message: '请求超时，请稍后刷新确认处理结果',
+      })
+    }
+
     if (error.request) {
       return Promise.reject({
         success: false,
@@ -265,6 +273,21 @@ const api = {
     memberUpdateSchedule: (memberToken, body) => request.put('/club-car/member/schedule', body, {
       headers: { Authorization: `Bearer ${memberToken}` },
     }),
+  },
+  clubCamp: {
+    getConfig: () => request.get('/club-camp/config'),
+    getClubInfo: () => request.get('/club-camp/club-info'),
+    updateConfig: data => request.put('/club-camp/config', data),
+    uploadMasterBin: formData => request.post('/club-camp/master-bin', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    }),
+    syncMembers: () => request.post('/club-camp/sync-members', {}, { timeout: 60000 }),
+    listMembers: () => request.get('/club-camp/members'),
+    setMembersEnabled: campEnabled => request.put('/club-camp/members/enabled', { campEnabled }),
+    updateMember: (id, data) => request.put(`/club-camp/members/${id}`, data),
+    run: roleIds => request.post('/club-camp/run', roleIds ? { roleIds } : {}, { timeout: 0 }),
+    listLogs: (limit = 50) => request.get('/club-camp/logs', { params: { limit } }),
   },
 }
 

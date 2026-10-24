@@ -314,6 +314,7 @@ const showTaskDetails = ref(false);
 const showLog = ref(false);
 const busy = ref(false);
 const logContainer = ref(null);
+let roleInfoRequest = null;
 
 // 任务设置
 const createTaskSettingsDefaults = () => ({
@@ -447,22 +448,27 @@ const refreshRoleInfo = async () => {
   }
 
   const tokenId = tokenStore.selectedToken.id;
+  if (roleInfoRequest?.tokenId === tokenId) return roleInfoRequest.promise;
   log("正在获取角色信息...");
 
-  try {
-    const response = await tokenStore.sendGetRoleInfo(tokenId);
-    log("角色信息获取成功", "success");
+  const promise = (async () => {
+    try {
+      const response = await tokenStore.sendGetRoleInfo(tokenId);
+      log("角色信息获取成功", "success");
 
     // 同步任务状态
-    if (response) {
-      syncCompleteFromServer(response);
-    }
+      if (response) syncCompleteFromServer(response);
 
-    return response;
-  } catch (error) {
-    log(`获取角色信息失败: ${error.message}`, "error");
-    throw error;
-  }
+      return response;
+    } catch (error) {
+      log(`获取角色信息失败: ${error.message}`, "error");
+      throw error;
+    } finally {
+      if (roleInfoRequest?.promise === promise) roleInfoRequest = null;
+    }
+  })();
+  roleInfoRequest = { tokenId, promise };
+  return promise;
 };
 
 // 一键补差主函数
@@ -603,9 +609,10 @@ watch(
 
 // 监听token选择变化
 watch(
-  () => tokenStore.selectedToken,
-  async (newToken, oldToken) => {
-    if (newToken && newToken !== oldToken) {
+  () => tokenStore.selectedToken?.id,
+  async (newTokenId, oldTokenId) => {
+    if (newTokenId && newTokenId !== oldTokenId) {
+      const newToken = tokenStore.gameTokens.find((token) => token.id === newTokenId) || tokenStore.selectedToken;
       log(`切换到Token: ${newToken.name}`);
 
       // 加载新token的设置

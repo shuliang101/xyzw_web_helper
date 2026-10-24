@@ -30,16 +30,49 @@ const pickArenaTargetId = (targets) => {
   return targets?.roleId || targets?.id || targets?.targetId
 }
 
+const SHANGHAI_TIME_ZONE = 'Asia/Shanghai'
+
+const getShanghaiParts = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SHANGHAI_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  return Object.fromEntries(
+    parts.filter(({ type }) => type !== 'literal').map(({ type, value }) => [type, value]),
+  )
+}
+
+const shanghaiDateKey = (date = new Date()) => {
+  const { year, month, day } = getShanghaiParts(date)
+  return `${year}-${month}-${day}`
+}
+
+const shanghaiWeekday = (date = new Date()) => {
+  const { year, month, day } = getShanghaiParts(date)
+  return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDay()
+}
+
+const formatShanghaiTime = (date = new Date()) => {
+  const { hour, minute, second } = getShanghaiParts(date)
+  return `${hour}:${minute}:${second}`
+}
+
 const isTodayAvailable = (statisticsTime) => {
   if (!statisticsTime) return true
-  const today = new Date().toDateString()
-  const recordDate = new Date(statisticsTime * 1000).toDateString()
+  const today = shanghaiDateKey()
+  const recordDate = shanghaiDateKey(new Date(Number(statisticsTime) * 1000))
   return today !== recordDate
 }
 
 const getTodayBossId = () => {
   const DAY_BOSS_MAP = [9904, 9905, 9901, 9902, 9903, 9904, 9905]
-  return DAY_BOSS_MAP[new Date().getDay()]
+  return DAY_BOSS_MAP[shanghaiWeekday()]
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -91,10 +124,12 @@ const isStudyCompletedThisWeek = (study) => {
   const beginTime = Number(study?.beginTime || 0)
   if (maxCorrectNum < 10 || beginTime <= 0) return false
 
-  const weekStart = new Date()
-  weekStart.setHours(0, 0, 0, 0)
-  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7))
-  return beginTime * 1000 >= weekStart.getTime()
+  const now = new Date()
+  const { year, month, day } = getShanghaiParts(now)
+  const weekStart = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  weekStart.setUTCDate(weekStart.getUTCDate() - ((shanghaiWeekday(now) + 6) % 7))
+  const completedDate = shanghaiDateKey(new Date(beginTime * 1000))
+  return completedDate >= weekStart.toISOString().slice(0, 10)
 }
 
 const battleCommands = new Set([
@@ -112,7 +147,7 @@ const isIgnorableRewardError = (error) => {
 }
 
 const isArenaActivityOpen = (date = new Date()) => {
-  const hour = date.getHours()
+  const hour = Number(getShanghaiParts(date).hour)
   return hour >= 6 && hour < 22
 }
 
@@ -161,9 +196,21 @@ export class ServerDailyTaskRunner {
   }
 
   log(message, type = 'info') {
-    const entry = { time: new Date().toLocaleTimeString(), message, type }
+    const entry = { time: formatShanghaiTime(), message, type }
     if (this.callbacks?.onLog) this.callbacks.onLog(entry)
     return entry
+  }
+
+  async restoreSession(client) {
+    const response = await client.sendWithPromise('role_getroleinfo', {}, 10000)
+    const stats = response?.role?.statistics ?? response?.role?.statisticsTime ?? {}
+    const lastLoginTime = stats['last:login:time'] ?? stats.lastLoginTime ?? stats.last_login_time
+    if (lastLoginTime) {
+      await client.sendWithPromise('system_custom', {
+        key: 'randomSeed',
+        value: generateRandomSeed(Number(lastLoginTime)),
+      }, 5000)
+    }
   }
 
   async executeGameCommand(cmd, params = {}, description = '', timeout = 8000) {
@@ -603,7 +650,7 @@ export class ServerDailyTaskRunner {
     }
 
     // 固定每日动作：免费扭蛋仅周二、周四、周六；功法残券每天领取。
-    const dayOfWeek = new Date().getDay()
+    const dayOfWeek = shanghaiWeekday()
     if ([2, 4, 6].includes(dayOfWeek) && isTodayAvailable(statisticsTime['gacha:free'])) {
       taskList.push({ name: '免费扭蛋', execute: () => this.executeOptionalGameCommand('gacha_drawreward', { num: 1, isGroup: false }, '免费扭蛋') })
     }
@@ -626,7 +673,7 @@ export class ServerDailyTaskRunner {
     }
 
     // 深海灯神
-    const currentDayOfWeek = new Date().getDay()
+    const currentDayOfWeek = shanghaiWeekday()
     if (currentDayOfWeek === 1 && isTodayAvailable(statisticsTime['genie:daily:free:5'])) {
       taskList.push({ name: '深海灯神', execute: () => this.executeGameCommand('genie_sweep', { genieId: 5, sweepCnt: 1 }, '深海灯神') })
     }

@@ -89,7 +89,7 @@ function buildCommandBody(cmd, params = {}) {
  * 读取 bin 文件并调用游戏登录接口，返回 token JSON 字符串
  * 对应前端 src/utils/token.ts 的 transformToken
  */
-export async function transformBinToToken(binFilePath) {
+export async function transformBinToToken(binFilePath, { timeoutMs = 0 } = {}) {
   const fs = await import('fs')
   const buffer = fs.readFileSync(binFilePath)
 
@@ -99,6 +99,7 @@ export async function transformBinToToken(binFilePath) {
       hostname: url.hostname,
       path: url.pathname + url.search,
       method: 'POST',
+      ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
       headers: {
         'Content-Type': 'application/octet-stream',
         'Content-Length': buffer.length,
@@ -106,6 +107,12 @@ export async function transformBinToToken(binFilePath) {
       },
     }
     const req = https.request(options, (res) => {
+      res.on('error', reject)
+      if (res.statusCode >= 400) {
+        res.resume()
+        reject(new Error(`BIN 登录失败：HTTP ${res.statusCode}`))
+        return
+      }
       const chunks = []
       res.on('data', (chunk) => chunks.push(chunk))
       res.on('end', () => {
@@ -122,7 +129,7 @@ export async function transformBinToToken(binFilePath) {
         }
       })
     })
-    req.on('error', reject)
+    req.on('error', error => reject(error.name === 'AbortError' ? new Error('BIN 登录超时') : error))
     req.write(buffer)
     req.end()
   })

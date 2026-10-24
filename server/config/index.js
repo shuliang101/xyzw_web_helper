@@ -32,6 +32,7 @@ const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : resolveRuntimePath(runtimeConfig.dataDir, path.join(rootDir, "data"));
 const clubCarDataDir = path.join(dataDir, "club-car");
+const clubCampDataDir = path.join(dataDir, "club-camp");
 
 export const config = {
   port: process.env.SERVER_PORT || runtimeConfig.serverPort || 4000,
@@ -43,6 +44,10 @@ export const config = {
   clubCarUploadDir: path.join(clubCarDataDir, "uploads"),
   clubCarMasterBinDir: path.join(clubCarDataDir, "master-bin"),
   clubCarMemberBinDir: path.join(clubCarDataDir, "member-bin"),
+  clubCampDataDir,
+  clubCampUploadDir: path.join(clubCampDataDir, 'uploads'),
+  clubCampMasterBinDir: path.join(clubCampDataDir, 'master-bin'),
+  clubCampDatabaseFile: path.join(clubCampDataDir, "club-camp.db"),
   databaseFile: path.join(dataDir, "app.db"),
   admin: {
     username: process.env.ADMIN_USERNAME || runtimeConfig.admin?.username || "admin",

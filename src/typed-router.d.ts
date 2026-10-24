@@ -21,6 +21,7 @@ declare module 'vue-router/auto-routes' {
     '/AdminUsers': RouteRecordInfo<'/AdminUsers', '/AdminUsers', Record<never, never>, Record<never, never>>,
     '/BatchDailyTasks': RouteRecordInfo<'/BatchDailyTasks', '/BatchDailyTasks', Record<never, never>, Record<never, never>>,
     '/Changelog': RouteRecordInfo<'/Changelog', '/Changelog', Record<never, never>, Record<never, never>>,
+    '/ClubCampSystem': RouteRecordInfo<'/ClubCampSystem', '/ClubCampSystem', Record<never, never>, Record<never, never>>,
     '/ClubCarMemberBind': RouteRecordInfo<'/ClubCarMemberBind', '/ClubCarMemberBind', Record<never, never>, Record<never, never>>,
     '/ClubCarMonitor': RouteRecordInfo<'/ClubCarMonitor', '/ClubCarMonitor', Record<never, never>, Record<never, never>>,
     '/ClubCarRevivePillStats': RouteRecordInfo<'/ClubCarRevivePillStats', '/ClubCarRevivePillStats', Record<never, never>, Record<never, never>>,

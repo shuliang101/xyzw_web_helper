@@ -20,6 +20,10 @@
               <n-icon><StatsChart /></n-icon>
               <span>复活丹统计</span>
             </router-link>
+            <router-link to="/admin/club-camp" class="nav-item" active-class="active">
+              <n-icon><Timer /></n-icon>
+              <span>自动打营地</span>
+            </router-link>
           </template>
           <template v-else>
             <router-link to="/admin/dashboard" class="nav-item" active-class="active">
@@ -75,6 +79,10 @@
           <router-link to="/club-car/revive-pill-stats" class="drawer-item" @click="isMobileMenuOpen = false">
             <n-icon><StatsChart /></n-icon>
             <span>复活丹统计</span>
+          </router-link>
+          <router-link to="/admin/club-camp" class="drawer-item" @click="isMobileMenuOpen = false">
+            <n-icon><Timer /></n-icon>
+            <span>自动打营地</span>
           </router-link>
         </template>
         <template v-else>

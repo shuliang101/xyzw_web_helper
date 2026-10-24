@@ -308,6 +308,7 @@ const mapMember = (row) => {
     lastSendAt: row.last_send_at || "",
     lastHelpAt: row.last_help_at || "",
     lastClaimAt: row.last_claim_at || "",
+    boundBinPath: row.bound_bin_path || "",
     boundBinName: decodeFilename(row.bound_bin_name || ""),
     boundAt: row.bound_at || "",
     isActive: row.is_active === 1,
@@ -987,6 +988,22 @@ const sampleRevivePillDailyStatFromRoleInfo = ({
     sampledAt: stat?.sampledAt || sampledAt,
   };
 };
+
+// 营地自动任务复用赛车系统的复活丹统计写入逻辑。
+export const recordClubCarRevivePillSample = ({
+  roleInfoResp,
+  roleId,
+  name,
+  sampledAt = new Date(),
+  runType = "camp",
+}) =>
+  sampleRevivePillDailyStatFromRoleInfo({
+    roleInfoResp,
+    roleId,
+    name,
+    sampledAt: sampledAt instanceof Date ? sampledAt.toISOString() : sampledAt,
+    runType,
+  });
 
 const readCarResearchLevel = (carResp) =>
   Number(

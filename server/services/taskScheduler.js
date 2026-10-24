@@ -7,6 +7,17 @@ import { getAllEnabledTasks, updateLastRun, createRunLog, updateRunLog } from '.
 import { GameWebSocketClient, buildGameWsUrl, transformBinToToken } from '../utils/gameWebSocket.js'
 import { ServerDailyTaskRunner } from './taskExecutorService.js'
 import { getBinById } from './binService.js'
+import { getClubCampConfig } from './clubCampService.js'
+import { clubCampScheduler } from './clubCampScheduler.js'
+import { CampTaskGuard, GuardedTaskClient } from './campTaskGuard.js'
+
+const formatShanghaiTime = (date = new Date()) => new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+}).format(date)
 
 const allowedTaskNames = new Set(['startBatch', 'climbTower'])
 
@@ -14,6 +25,10 @@ class TaskScheduler {
   constructor() {
     this.jobs = new Map() // taskId -> cron.ScheduledTask[]
     this.runningTasks = new Set() // 正在执行的 taskId
+    this.campGuard = new CampTaskGuard({
+      getConfig: getClubCampConfig,
+      isCampRunning: () => clubCampScheduler.running,
+    })
   }
 
   start() {
@@ -94,6 +109,9 @@ class TaskScheduler {
     console.log(`[Scheduler] 开始执行任务: ${taskName}`)
 
     try {
+      await this.campGuard.waitUntilAvailable({
+        onLog: (message) => console.log(`[Scheduler] ${taskName}: ${message}`),
+      })
       const tasks = getAllEnabledTasks()
       const task = tasks.find(t => t.id === taskId)
       if (!task || !task.enabled) {
@@ -139,12 +157,6 @@ class TaskScheduler {
       let wsClient = null
       try {
         console.log(`[Scheduler] 登录角色: ${bin.originalName} (bin ${binId})`)
-        const tokenStr = await transformBinToToken(bin.filePath)
-        const wsUrl = buildGameWsUrl(tokenStr)
-        wsClient = new GameWebSocketClient(wsUrl, { autoReconnect: false })
-        await wsClient.connect()
-
-        const runner = new ServerDailyTaskRunner(wsClient, taskSettings || {})
         const callbacks = {
           onLog: (entry) => {
             logs.push(entry)
@@ -152,6 +164,18 @@ class TaskScheduler {
           },
           onProgress: () => {},
         }
+        let runner
+        wsClient = new GuardedTaskClient({
+          guard: this.campGuard,
+          createClient: async () => {
+            const tokenStr = await transformBinToToken(bin.filePath)
+            return new GameWebSocketClient(buildGameWsUrl(tokenStr), { autoReconnect: false })
+          },
+          restoreSession: (client) => runner.restoreSession(client),
+          onLog: (message, type) => callbacks.onLog({ time: formatShanghaiTime(), message, type }),
+        })
+        runner = new ServerDailyTaskRunner(wsClient, taskSettings || {})
+        await wsClient.connect()
 
         for (const taskName of tasksToRun) {
           await runner.runByName(taskName, callbacks)
@@ -160,7 +184,7 @@ class TaskScheduler {
         updateRunLog(logId, 'success', logs)
         console.log(`[Scheduler] ${bin.originalName} 执行完成`)
       } catch (err) {
-        logs.push({ time: new Date().toLocaleTimeString(), message: `执行失败: ${err.message}`, type: 'error' })
+        logs.push({ time: formatShanghaiTime(), message: `执行失败: ${err.message}`, type: 'error' })
         updateRunLog(logId, 'failed', logs)
         console.error(`[Scheduler] ${bin.originalName} 执行失败:`, err.message)
       } finally {

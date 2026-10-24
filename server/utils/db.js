@@ -36,10 +36,16 @@ db.prepare(`
     stored_name TEXT NOT NULL,
     file_path TEXT NOT NULL,
     size INTEGER NOT NULL,
+    role_id TEXT,
     created_at TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )
 `).run()
+
+const binColumns = db.prepare("PRAGMA table_info('bins')").all()
+if (!binColumns.some(column => column.name === 'role_id')) {
+  db.prepare('ALTER TABLE bins ADD COLUMN role_id TEXT').run()
+}
 
 db.prepare(`
   CREATE TABLE IF NOT EXISTS user_storage (
