@@ -1,10 +1,19 @@
-﻿import fs from "fs";
+import fs from "fs";
 import path from "path";
 import campDb from "../utils/clubCampDb.js";
 import accountDb from "../utils/db.js";
 import { config } from "../config/index.js";
 import { decodeUploadFilename } from "../utils/filenameEncoding.js";
 import { LINEUP_RULES, getLineupType } from "../shared/lineupRules.js";
+import {
+  CAMP_OPENING_TEXT,
+  getShanghaiParts,
+  getShanghaiWeekday,
+  isCampOpen,
+  isCampOpenHour,
+  shanghaiDateKey,
+} from "../shared/campSchedule.js";
+import { recordClubCarRevivePillSample } from "./clubCarService.js";
 import {
   GameWebSocketClient,
   buildGameWsUrl,
@@ -65,7 +74,6 @@ const mapConfig = (row) => ({
   ),
   attackPet: row.attack_pet === 1,
   maxDataRefreshRetries: Number(row.max_data_refresh_retries ?? DEFAULT_CAMP_DATA_REFRESH_RETRIES),
-  claimTasks: row.claim_tasks !== 0,
   updatedAt: row.updated_at,
 });
 const mapMember = (row) => ({
@@ -181,6 +189,12 @@ export const getClubCampConfig = () => ({
 });
 export const updateClubCampConfig = (data = {}) => {
   const current = getClubCampConfig();
+  const campTime = data.campTime === undefined
+    ? current.campTime
+    : normalizeTime(data.campTime, "");
+  if (data.campTime !== undefined && (!campTime || !isCampOpenHour(Number(campTime.slice(0, 2))))) {
+    throw Object.assign(new Error(`执行时间须在营地开放时段内（${CAMP_OPENING_TEXT}，最晚可设为 21:59）`), { status: 400 });
+  }
   const maxDataRefreshRetries = data.maxDataRefreshRetries === undefined
     ? current.maxDataRefreshRetries
     : data.maxDataRefreshRetries;
@@ -191,7 +205,7 @@ export const updateClubCampConfig = (data = {}) => {
   }
   const next = {
     enabled: data.enabled === undefined ? current.enabled : !!data.enabled,
-    campTime: normalizeTime(data.campTime, current.campTime),
+    campTime,
     maxDataRefreshRetries,
     maxDailyAttacks: Math.max(
       1,
@@ -203,13 +217,11 @@ export const updateClubCampConfig = (data = {}) => {
     ),
     attackPet:
       data.attackPet === undefined ? current.attackPet : !!data.attackPet,
-    claimTasks:
-      data.claimTasks === undefined ? current.claimTasks : !!data.claimTasks,
   };
   const now = new Date().toISOString();
   campDb
     .prepare(
-      `UPDATE club_camp_config SET enabled=?, camp_time=?, max_daily_attacks=?, attack_delay_ms=?, max_data_refresh_retries=?, attack_pet=?, claim_tasks=?, updated_at=? WHERE id=1`,
+      `UPDATE club_camp_config SET enabled=?, camp_time=?, max_daily_attacks=?, attack_delay_ms=?, max_data_refresh_retries=?, attack_pet=?, claim_tasks=0, updated_at=? WHERE id=1`,
     )
     .run(
       next.enabled ? 1 : 0,
@@ -218,7 +230,6 @@ export const updateClubCampConfig = (data = {}) => {
       next.attackDelayMs,
       next.maxDataRefreshRetries,
       next.attackPet ? 1 : 0,
-      next.claimTasks ? 1 : 0,
       now,
     );
   return getClubCampConfig();
@@ -311,14 +322,18 @@ const getRows = (roleIds) => {
   }
   return campDb.prepare(`${sql} ORDER BY power DESC, id ASC`).all(...params);
 };
-const withClient = async (binPath, fn) => {
+const withClient = async (binPath, fn, log = () => {}) => {
   let client;
+  const startedAt = Date.now();
   try {
+    log("info", "开始 BIN 登录", { stage: "login", binName: path.basename(binPath || "") });
     const resolved = resolveBin(binPath);
     if (!resolved) throw new Error("BIN 文件不存在");
     const token = await transformBinToToken(resolved, { timeoutMs: 15000 });
+    log("info", "BIN 认证成功，正在连接游戏服务器", { stage: "connect", elapsedMs: Date.now() - startedAt });
     client = new GameWebSocketClient(buildGameWsUrl(token), { autoReconnect: false });
     await client.connect();
+    log("info", "游戏连接成功，开始初始化会话", { stage: "connect", elapsedMs: Date.now() - startedAt });
   } catch (error) {
     client?.disconnect();
     const failure = new Error(`BIN 登录失败，已跳过：${error.message}`);
@@ -329,26 +344,8 @@ const withClient = async (binPath, fn) => {
     return await fn(client);
   } finally {
     client.disconnect();
+    log("info", "游戏连接已关闭", { stage: "disconnect", elapsedMs: Date.now() - startedAt });
   }
-};
-const SHANGHAI_TIME_ZONE = "Asia/Shanghai";
-const getShanghaiParts = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: SHANGHAI_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  return Object.fromEntries(
-    parts.filter(({ type }) => type !== "literal").map(({ type, value }) => [type, value]),
-  );
-};
-const shanghaiDateKey = (date = new Date()) => {
-  const { year, month, day } = getShanghaiParts(date);
-  return `${year}-${month}-${day}`;
 };
 const todayKey = (date) => {
   const { year, month, day } = getShanghaiParts(date);
@@ -358,16 +355,30 @@ const difficulty = (cnt) => (cnt >= 4 ? "烈狱" : cnt === 3 ? "困难" : "普�
 const rankTarget = (a, b) =>
   Number(a.challengeCnt || 0) - Number(b.challengeCnt || 0) ||
   Number(a.nodeId) - Number(b.nodeId);
-const extractTeam = (preset, formation) => {
-  preset = preset?.body || preset;
-  const root =
-    preset?.presetTeamInfo?.presetTeamInfo || preset?.presetTeamInfo || {};
-  const data = root[String(formation)]?.teamInfo || {};
-  return Object.fromEntries(
-    Object.entries(data)
-      .map(([pos, hero]) => [pos, Number(hero?.heroId ?? hero?.id)])
-      .filter(([, id]) => id),
+const readPreset = (response, formation) => {
+  const root = (response?.body ?? response)?.presetTeamInfo;
+  const teams = root?.presetTeamInfo ?? root;
+  return {
+    activeId: Number(root?.useTeamId ?? teams?.useTeamId),
+    selected: teams?.[formation],
+  };
+};
+const readBattleTeam = (selected, formation) => {
+  const team = Object.fromEntries(
+    Object.entries(selected?.teamInfo ?? {})
+      .map(([slot, hero]) => [slot, Number(hero?.heroId ?? hero?.id)])
+      .filter(([, id]) => id > 0),
   );
+  if (!Object.keys(team).length) throw new Error(`阵容 ${formation} 没有武将`);
+  return team;
+};
+const parseTargetLineup = (response) => {
+  const body = response?.body || response;
+  const battleTeam = body?.roleBattleTeam?.battleTeam || body?.teamInfo?.team;
+  const heroes = Object.values(battleTeam || {})
+    .map((hero) => ({ heroId: hero?.heroId || hero?.id }))
+    .filter((hero) => hero.heroId);
+  return heroes.length ? getLineupType(heroes) : "未知";
 };
 const fetchTargetLineup = async (client, targetId) => {
   let response;
@@ -376,12 +387,7 @@ const fetchTargetLineup = async (client, targetId) => {
   } catch {
     response = await client.sendWithPromise("role_gettargetteam", { targetId }, 4000);
   }
-  const body = response?.body || response;
-  const battleTeam = body?.roleBattleTeam?.battleTeam || body?.teamInfo?.team;
-  const heroes = Object.values(battleTeam || {})
-    .map((hero) => ({ heroId: hero?.heroId || hero?.id }))
-    .filter((hero) => hero.heroId);
-  return heroes.length ? getLineupType(heroes) : "未知";
+  return parseTargetLineup(response);
 };
 const writeMemberState = (roleId, status) =>
   campDb
@@ -419,7 +425,6 @@ const createMemberEntry = (row) => ({
     formation: 0,
     forbiddenLineups: normalizeForbiddenLineups(parseJson(row.camp_forbidden_lineups, [])),
     pet: false,
-    claimedTasks: 0,
     skippedReason: "",
     errors: [],
     targets: [],
@@ -427,33 +432,133 @@ const createMemberEntry = (row) => ({
     queueReturns: 0,
   });
 
+const initializeCampSession = async (client, log) => {
+  log("info", "获取角色信息（role_getroleinfo）", { stage: "session", command: "role_getroleinfo" });
+  const response = await client.sendWithPromise("role_getroleinfo", {}, 10000);
+  const role = response?.body || response;
+  const sources = [role?.role?.statistics, role?.statistics, role?.role?.statisticsTime, role?.statisticsTime];
+  let lastLoginTime;
+  for (const stats of sources) {
+    for (const key of ["last:login:time", "lastLoginTime", "last_login_time"]) {
+      const value = Number(typeof stats?.get === "function" ? stats.get(key) : stats?.[key]);
+      if (Number.isFinite(value) && value > 0) {
+        lastLoginTime = value;
+        break;
+      }
+    }
+    if (lastLoginTime !== undefined) break;
+  }
+  if (lastLoginTime === undefined) {
+    throw new Error("营地会话初始化失败：角色信息缺少有效登录时间，无法同步 randomSeed");
+  }
+  // 与前端批量任务及普通后端任务使用相同的登录种子算法。
+  let seed = (lastLoginTime | 0) ^ 2118920861;
+  seed = ((seed << 16) | (seed >>> 16)) >>> 0;
+  seed ^= 797788954;
+  seed ^= 1513922175;
+  try {
+    log("info", "角色信息获取成功，开始同步 randomSeed（system_custom）", { stage: "session", command: "system_custom", lastLoginTime });
+    await client.sendWithPromise("system_custom", { key: "randomSeed", value: seed >>> 0 }, 5000);
+    log("info", "randomSeed 同步成功", { stage: "session", command: "system_custom" });
+  } catch (error) {
+    throw Object.assign(new Error(`营地会话初始化失败（同步 randomSeed）：${error.message}`), { campCommand: error.campCommand });
+  }
+  log("info", "初始化战斗数据（fight_startlevel）", { stage: "session", command: "fight_startlevel" });
+  await client.sendWithPromise("fight_startlevel", {}, 10000);
+  log("info", "战斗数据初始化成功，会话初始化完成", { stage: "session", command: "fight_startlevel" });
+  return role;
+};
+
 const runMember = async (row, cfg, now, state) => {
   const entry = state.entry;
   entry.forbiddenLineups = normalizeForbiddenLineups(parseJson(row.camp_forbidden_lineups, []));
   entry.deferred = false;
   entry.skippedReason = "";
+  const startedAt = Date.now();
   if (row.camp_enabled === 0) {
     entry.skippedReason = "camp disabled";
+    state.log("skipped", "玩家已停用，跳过本次执行", { stage: "member" });
     return entry;
   }
-  await withClient(row.bound_bin_path, async (client) => {
-    const [info, role, preset] = await Promise.all([
+  state.log("info", `开始执行：${row.camp_role_type === "main" ? "母猪玩家（烈狱）" : "普通玩家（普通、困难）"}，出战阵容 ${normalizeFormation(row.camp_formation)}，禁止阵容：${entry.forbiddenLineups.join("、") || "无"}${entry.queueReturns ? `，第 ${entry.queueReturns} 次重新排队` : ""}`, { stage: "member", formation: normalizeFormation(row.camp_formation), forbiddenLineups: entry.forbiddenLineups, queueReturns: entry.queueReturns });
+  await withClient(row.bound_bin_path, async (rawClient) => {
+    // 单个游戏会话串行发送，避免准备/阵容扫描的并发命令共用旧 ack。
+    let commandQueue = Promise.resolve();
+    const client = {
+      sendWithPromise(command, params = {}, timeout = 8000) {
+        const request = commandQueue.then(() => this.executeCommand(command, params, timeout));
+        commandQueue = request.catch(() => {});
+        return request;
+      },
+      async executeCommand(command, params, timeout) {
+        const commandStartedAt = Date.now();
+        try {
+          return await rawClient.sendWithPromise(command, params, timeout);
+        } catch (error) {
+          const safeParams = Object.fromEntries(["targetId", "nodeId", "challengeCnt", "failCnt", "useItem", "confId", "key"].filter(key => params[key] !== undefined).map(key => [key, params[key]]));
+          state.log("error", `命令 ${command} 失败（耗时 ${Date.now() - commandStartedAt}ms）：${error.message}`, { stage: "command", command, params: safeParams, timeoutMs: timeout, elapsedMs: Date.now() - commandStartedAt, errorCode: error.code || String(error.message || "").match(/\[(\d+)\]/)?.[1] || null });
+          error.campCommand = command;
+          throw error;
+        }
+      },
+    };
+    // 必须先获取角色并完成种子同步，再发送营地和阵容命令，避免 200020。
+    // 每次重新登录（包括重回队列）都要重新初始化，不能复用旧连接的种子。
+    const role = await initializeCampSession(client, state.log);
+    try {
+      const stat = recordClubCarRevivePillSample({
+        roleInfoResp: role,
+        roleId: row.role_id,
+        name: row.name,
+        runType: state.runType,
+      });
+      entry.revivePillCount = stat.revivePillCount;
+      entry.revivePillSampledAt = stat.sampledAt;
+      state.log("info", `复活丹统计已更新：${stat.revivePillCount} 个`, { stage: "revive_pill", revivePillCount: stat.revivePillCount, sampledAt: stat.sampledAt });
+    } catch (error) {
+      entry.errors.push(`复活丹统计失败：${error.message}`);
+      state.log("warning", `复活丹统计失败：${error.message}，继续营地挑战`, { stage: "revive_pill", error: error.message });
+    }
+    state.log("info", "读取营地状态及预设阵容（club_getinfo、presetteam_getinfo）", { stage: "prepare" });
+    const [info, preset] = await Promise.all([
       client.sendWithPromise("club_getinfo", {}, 10000),
-      client.sendWithPromise("role_getroleinfo", {}, 10000),
       client.sendWithPromise("presetteam_getinfo", {}, 10000),
     ]);
     const formation = normalizeFormation(row.camp_formation);
     entry.formation = formation;
-    const team = extractTeam(preset, formation);
-    if (!Object.keys(team).length)
-      throw new Error(`formation ${formation} is empty`);
+    let { activeId, selected } = readPreset(preset, formation);
+    let team = readBattleTeam(selected, formation);
+    let activeRoleResponse = role;
+    if (activeId !== formation) {
+      state.log("info", `切换到出战阵容 ${formation}`, { stage: "formation", formation });
+      await client.sendWithPromise("presetteam_saveteam", { teamId: formation }, 5000);
+      await sleep(500);
+      const refreshedPreset = await client.sendWithPromise("presetteam_getinfo", {}, 10000);
+      ({ activeId, selected } = readPreset(refreshedPreset, formation));
+      if (Number.isFinite(activeId) && activeId !== formation) {
+        throw new Error(`阵容切换未生效，当前为阵容 ${activeId}，预期为阵容 ${formation}`);
+      }
+      team = readBattleTeam(selected, formation);
+      activeRoleResponse = await client.sendWithPromise("role_getroleinfo", {}, 10000);
+    }
+    const activeRoleBody = activeRoleResponse?.body ?? activeRoleResponse;
+    const activeRole = activeRoleBody?.role ?? activeRoleBody?.roleInfo ?? activeRoleBody;
+    const petUId = selected?.petUId ?? selected?.pet?.petUId ?? selected?.pet?.uid ??
+      activeRole?.petUId ?? activeRole?.pet?.petUId ?? activeRole?.pet?.uid ??
+      activeRoleBody?.pet?.petUId ?? activeRole?.showPet?.petUId ?? activeRoleBody?.showPet?.petUId;
     const teamSetParams = {
-      lordWeaponId: (role?.body || role)?.role?.lordWeaponId || 0,
-      petUId: "",
+      lordWeaponId: activeRole?.lordWeaponId ?? 0,
+      petUId: petUId ? String(petUId) : "",
       battleTeam: team,
     };
+    const heroLevels = Object.fromEntries(
+      Object.values(team)
+        .map((heroId) => [heroId, Number(activeRole?.heroes?.[heroId]?.level)])
+        .filter(([, level]) => Number.isInteger(level) && level > 0),
+    );
     let fresh = info?.body || info;
     const dayKey = todayKey(now);
+    const matchDay = getShanghaiWeekday(now);
     let attacks = Math.max(entry.todayAttacks, Number(fresh?.siege?.attackMap?.[dayKey]?.attackCnt || 0));
     let wins = Math.max(entry.todayWins, Number(fresh?.siege?.attackMap?.[dayKey]?.aSuccessCnt || 0));
     entry.todayAttacks = attacks;
@@ -462,9 +567,16 @@ const runMember = async (row, cfg, now, state) => {
       1,
       Math.min(10, Number(cfg.maxDailyAttacks || 10)),
     );
+    const heroSummary = Object.values(team).map((heroId) =>
+      heroLevels[heroId] ? `${heroId}(${heroLevels[heroId]} 级)` : String(heroId),
+    );
+    state.log("info", `准备完成：阵容 ${formation}，武将 ${heroSummary.join("、")}，${teamSetParams.petUId ? "已携带宠物" : "未读取到出战宠物"}；今日已挑战 ${attacks}/${maxAttacks} 次，已胜 ${wins}/${MAX_DAILY_CAMP_WINS} 次`, {
+      stage: "prepare", formation, battleTeam: team, heroLevels, petEquipped: Boolean(teamSetParams.petUId), maxDailyAttacks: maxAttacks, maxDailyWins: MAX_DAILY_CAMP_WINS,
+    });
     const forbidden = new Set(entry.forbiddenLineups);
     const lineupCache = state.lineupCache ||= new Map();
     const blockedTargets = state.blockedTargets ||= new Set();
+    const targetConflicts = new Map();
     let dataRefreshRetries = 0;
     const refreshCampInfo = async () => {
       const refreshed = await client.sendWithPromise("club_getinfo", {}, 10000);
@@ -474,6 +586,7 @@ const runMember = async (row, cfg, now, state) => {
       wins = Math.max(wins, Number(daily.aSuccessCnt || 0));
       entry.todayAttacks = attacks;
       entry.todayWins = wins;
+      state.log("info", `营地状态已刷新：今日挑战 ${attacks}/${maxAttacks} 次，胜利 ${wins}/${MAX_DAILY_CAMP_WINS} 次`, { stage: "refresh", command: "club_getinfo" });
     };
     const getTargetLineup = async (target) => {
       const key = String(target.roleId);
@@ -486,7 +599,13 @@ const runMember = async (row, cfg, now, state) => {
       return lineupCache.get(key);
     };
     while (attacks < maxAttacks && wins < MAX_DAILY_CAMP_WINS) {
-      const opponents = Object.values(fresh?.club?.oppoMap || {});
+      // oppoMap 按星期保存多个对战日，自动挑战只能使用北京时间当天的对手。
+      const opponentMap = fresh?.club?.oppoMap || {};
+      const todayOpponent = opponentMap[String(matchDay)];
+      const opponents = todayOpponent ? [todayOpponent] : [];
+      if (!todayOpponent) {
+        state.log("skipped", `未找到北京时间当天（星期 ${matchDay}）的营地对手，不查询其他对战日目标`, { stage: "select_day", matchDay, opponentDays: Object.keys(opponentMap) });
+      }
       const targets = [];
       for (const opponent of opponents)
         for (const [nodeId, defender] of Object.entries(
@@ -523,7 +642,12 @@ const runMember = async (row, cfg, now, state) => {
           break;
         }
       }
-      attackTargets.sort(rankTarget);
+      state.log("info", `目标筛选：符合难度 ${targets.length} 人，连续失败排除 ${targets.length - allowedTargets.length} 人，阵容排除 ${allowedTargets.length - attackTargets.length} 人，剩余 ${attackTargets.length} 人`, { stage: "select", eligibleTargets: targets.length, blockedTargets: targets.length - allowedTargets.length, lineupExcluded: allowedTargets.length - attackTargets.length, availableTargets: attackTargets.length });
+      attackTargets.sort((a, b) =>
+        (targetConflicts.get(String(a.roleId)) ?? 0) -
+        (targetConflicts.get(String(b.roleId)) ?? 0) ||
+        rankTarget(a, b),
+      );
       const target = attackTargets[0];
       if (!target) {
         entry.deferred = row.camp_role_type === "main" && !targets.length;
@@ -535,10 +659,23 @@ const runMember = async (row, cfg, now, state) => {
         }
         break;
       }
+      const targetKey = String(target.roleId);
       const before = Number(target.challengeCnt || 0);
-      target.lineupType = await getTargetLineup(target);
+      const targetDetail = { targetRoleId: String(target.roleId), targetName: target.name || "", opponentName: target.opponentName, nodeId: target.nodeId, challengeCnt: before, failCnt: Number(target.failCnt || 0), difficulty: difficulty(before) };
+      state.log("info", `准备挑战 ${target.opponentName || "对方俱乐部"} / ${target.name || target.roleId}（角色 ${target.roleId}，节点 ${target.nodeId}，${difficulty(before)}，被挑战 ${before} 次，失败计数 ${targetDetail.failCnt}），重新查询目标阵容`, { stage: "target", command: "club_gettargetteam", ...targetDetail });
       let result;
       try {
+        // 与批量任务一致：每次攻击前重新查询当前目标，扫描缓存仅用于筛选。
+        // 攻击准备不能回退到普通角色阵容查询，查询失败时不发送攻击。
+        const targetTeam = await client.sendWithPromise("club_gettargetteam", { targetId: target.roleId }, 4000);
+        target.lineupType = parseTargetLineup(targetTeam);
+        lineupCache.set(String(target.roleId), Promise.resolve(target.lineupType));
+        if (forbidden.size && (target.lineupType === "未知" || forbidden.has(target.lineupType))) {
+          state.log("info", `目标 ${target.name || target.roleId} 最新阵容为 ${target.lineupType}，不符合禁止阵容规则，重新选人`, { stage: "select", ...targetDetail, lineupType: target.lineupType });
+          continue;
+        }
+        state.log("info", `发起第 ${attacks + 1}/${maxAttacks} 次挑战：${target.name || target.roleId}，${difficulty(before)}，阵容 ${target.lineupType}（club_attack）`, { stage: "attack", command: "club_attack", ...targetDetail, lineupType: target.lineupType, formation });
+        const attackStartedAt = Date.now();
         result = await client.sendWithPromise(
           "club_attack",
           {
@@ -551,22 +688,27 @@ const runMember = async (row, cfg, now, state) => {
           },
           10000,
         );
+        targetDetail.elapsedMs = Date.now() - attackStartedAt;
       } catch (error) {
         if (Number(error?.code) !== 13000070 && !String(error?.message || "").includes("[13000070]")) throw error;
         if (dataRefreshRetries >= cfg.maxDataRefreshRetries) {
           if (cfg.maxDataRefreshRetries === 0) throw error;
-          throw new Error(`[13000070] 营地数据持续变化，刷新重试 ${cfg.maxDataRefreshRetries} 次后仍失败，停止当前玩家`);
+          throw Object.assign(new Error(`[13000070] 营地数据持续变化，刷新重试 ${cfg.maxDataRefreshRetries} 次后仍失败，停止当前玩家`), { campCommand: error.campCommand });
         }
         dataRefreshRetries += 1;
-        state.log("warning", `营地数据已变化，刷新后重新选择目标（${dataRefreshRetries}/${cfg.maxDataRefreshRetries}）`, {
-          targetRoleId: String(target.roleId),
+        const conflictCount = (targetConflicts.get(targetKey) ?? 0) + 1;
+        targetConflicts.set(targetKey, conflictCount);
+        const retryDelayMs = Math.max(cfg.attackDelayMs, 500) * dataRefreshRetries;
+        state.log("warning", `营地数据已变化，刷新后重新选择目标，优先尝试冲突较少的候选（${dataRefreshRetries}/${cfg.maxDataRefreshRetries}）`, {
+          stage: "retry", command: error.campCommand, ...targetDetail, retry: dataRefreshRetries, maxRetries: cfg.maxDataRefreshRetries, retryDelayMs, conflictCount,
         });
-        await sleep(Math.max(cfg.attackDelayMs, 500) * dataRefreshRetries);
+        await sleep(retryDelayMs);
         await refreshCampInfo();
         lineupCache.clear();
         continue;
       }
       dataRefreshRetries = 0;
+      targetConflicts.delete(targetKey);
       const battle = result?.body || result;
       const win = battle?.battleData?.result?.accept?.ext?.curHP === 0;
       entry.attacks += 1;
@@ -575,7 +717,7 @@ const runMember = async (row, cfg, now, state) => {
       entry.todayAttacks = attacks;
       entry.todayWins = wins;
       win ? (entry.wins += 1) : (entry.losses += 1);
-      const targetKey = String(target.roleId);
+      state.log(win ? "success" : "info", `挑战${win ? "胜利" : "失败"}：${target.name || target.roleId}（${difficulty(before)}，${target.lineupType}）；今日挑战 ${attacks}/${maxAttacks} 次，胜利 ${wins}/${MAX_DAILY_CAMP_WINS} 次，本轮 ${entry.wins} 胜 ${entry.losses} 负，耗时 ${targetDetail.elapsedMs}ms`, { stage: "battle", command: "club_attack", ...targetDetail, lineupType: target.lineupType, win, attacks: entry.attacks, wins: entry.wins, losses: entry.losses });
       if (win) {
         state.lastLossTarget = "";
         state.consecutiveLosses = 0;
@@ -600,34 +742,30 @@ const runMember = async (row, cfg, now, state) => {
     }
     if (wins >= MAX_DAILY_CAMP_WINS) {
       entry.skippedReason = "daily win limit reached";
+      state.log("info", `今日胜利已达上限 ${wins}/${MAX_DAILY_CAMP_WINS}，停止玩家挑战`, { stage: "limit" });
     } else if (attacks >= maxAttacks) {
       entry.skippedReason = "daily attack limit reached";
+      state.log("info", `今日挑战已达上限 ${attacks}/${maxAttacks}，停止玩家挑战`, { stage: "limit" });
     }
     if (entry.deferred) return;
     if (cfg.attackPet && !state.petAttempted) {
       state.petAttempted = true;
       try {
+        state.log("info", "开始挑战营地宠物（club_attackmonster）", { stage: "pet", command: "club_attackmonster" });
         const petResult = await client.sendWithPromise(
           "club_attackmonster",
           { useItem: false, teamSetParams },
           10000,
         );
         entry.pet = true;
-        entry.petWin = petResult?.battleData?.result?.accept?.ext?.curHP === 0;
+        entry.petWin = (petResult?.body || petResult)?.battleData?.result?.accept?.ext?.curHP === 0;
+        state.log("success", `宠物挑战完成：${entry.petWin ? "胜利" : "失败"}`, { stage: "pet", command: "club_attackmonster", win: entry.petWin });
       } catch (e) {
         entry.errors.push(`pet: ${e.message}`);
       }
     }
-    if (cfg.claimTasks && !state.tasksClaimed) {
-      state.tasksClaimed = true;
-      for (const confId of [1, 2, 3, 4]) {
-        try {
-          await client.sendWithPromise("club_taskclaim", { confId }, 6000);
-          entry.claimedTasks += 1;
-        } catch {}
-      }
-    }
-  });
+  }, state.log);
+  state.log(entry.errors.length ? "partial" : "info", `${entry.deferred ? "本次暂缓" : "玩家执行结束"}：本轮挑战 ${entry.attacks} 次（${entry.wins} 胜 ${entry.losses} 负），今日挑战 ${entry.todayAttacks} 次、胜利 ${entry.todayWins} 次，异常 ${entry.errors.length} 项，耗时 ${Date.now() - startedAt}ms`, { stage: "member", attacks: entry.attacks, wins: entry.wins, losses: entry.losses, skippedReason: entry.skippedReason, elapsedMs: Date.now() - startedAt });
   return entry;
 };
 
@@ -638,6 +776,8 @@ export const runClubCamp = async ({
 } = {}) => {
   const cfg = getClubCampConfig();
   const rows = getRows(roleIds);
+  const runStartedAt = Date.now();
+  const runId = String(createLog(runType, "info", `开始营地执行：${rows.length} 名成员，每日最多挑战 ${cfg.maxDailyAttacks} 次、胜利 ${MAX_DAILY_CAMP_WINS} 次，攻击间隔 ${cfg.attackDelayMs}ms，数据变化最多重试 ${cfg.maxDataRefreshRetries} 次`, { stage: "run", memberCount: rows.length, maxDailyAttacks: cfg.maxDailyAttacks, maxDailyWins: MAX_DAILY_CAMP_WINS, attackDelayMs: cfg.attackDelayMs, maxDataRefreshRetries: cfg.maxDataRefreshRetries, attackPet: cfg.attackPet }).lastInsertRowid);
   const queue = rows.map((row) => row.id);
   const states = new Map();
   const detail = [];
@@ -649,8 +789,10 @@ export const runClubCamp = async ({
       detail.push(entry);
       states.set(key, {
         entry,
+        runType,
         log: (status, message, extra = {}) => createLog(runType, status, `${row.name}：${message}`, {
           roleId: key,
+          runId,
           name: row.name,
           todayAttacks: entry.todayAttacks,
           todayWins: entry.todayWins,
@@ -704,15 +846,19 @@ export const runClubCamp = async ({
       state.entry.deferred = false;
       state.entry.skippedReason = loginFailed ? "bin login failed" : "";
       state.entry.errors.push(e.message);
-      state.log(loginFailed ? "skipped" : "failed", e.message);
+      state.log(loginFailed ? "skipped" : "failed", `执行终止${e.campCommand ? `（命令 ${e.campCommand}）` : ""}：${e.message}；本轮已挑战 ${state.entry.attacks} 次（${state.entry.wins} 胜 ${state.entry.losses} 负），继续处理后续成员`, { stage: "member", command: e.campCommand || null, error: e.message, attacks: state.entry.attacks, wins: state.entry.wins, losses: state.entry.losses });
       writeMemberState(current.role_id, loginFailed ? "skipped" : "failed");
     }
     await sleep(500);
   }
-  const failed = detail.filter((item) => item.errors?.length).length;
+  const failedMembers = detail.filter((item) => item.errors.length);
+  const failedMemberNames = failedMembers.map((item) => item.name || item.roleId);
+  const failureDetails = failedMemberNames.length ? `（${failedMemberNames.join("、")}）` : "";
   const summary = {
+    runId,
+    elapsedMs: Date.now() - runStartedAt,
     totalMembers: rows.length,
-    failedMembers: failed,
+    failedMembers: failedMembers.length,
     skippedMembers: detail.filter((item) => item.skippedReason === "bin login failed").length,
     noMatchMembers: detail.filter((item) => item.skippedReason === "no allowed lineup").length,
     waitingHellMembers: detail.filter((item) => item.skippedReason === "no hell target").length,
@@ -721,8 +867,8 @@ export const runClubCamp = async ({
   };
   createLog(
     runType,
-    failed ? "partial" : "success",
-    `营地执行完成：挑战 ${summary.attacks} 次，BIN 登录失败 ${summary.skippedMembers} 人，无允许阵容 ${summary.noMatchMembers} 人，无烈狱目标 ${summary.waitingHellMembers} 人`,
+    failedMembers.length ? "partial" : "success",
+    `营地执行完成：挑战 ${summary.attacks} 次，执行异常 ${summary.failedMembers} 人${failureDetails}，BIN 登录失败 ${summary.skippedMembers} 人，无允许阵容 ${summary.noMatchMembers} 人，无烈狱目标 ${summary.waitingHellMembers} 人，耗时 ${(summary.elapsedMs / 1000).toFixed(1)} 秒（批次 ${runId}）`,
     summary,
   );
   return summary;
@@ -730,7 +876,7 @@ export const runClubCamp = async ({
 export const getClubCampLogs = (limit = 50) =>
   campDb
     .prepare("SELECT * FROM club_camp_run_logs ORDER BY id DESC LIMIT ?")
-    .all(Math.max(1, Math.min(200, Number(limit) || 50)))
+    .all(Math.max(1, Math.min(1000, Number(limit) || 50)))
     .map((row) => ({
       id: row.id,
       runType: row.run_type,
@@ -740,6 +886,7 @@ export const getClubCampLogs = (limit = 50) =>
       createdAt: row.created_at,
     }));
 export const getDueClubCampMembers = (now = new Date()) => {
+  if (!isCampOpen(now)) return [];
   const cfg = getClubCampConfig();
   if (!cfg.enabled) return [];
   const { hour, minute } = getShanghaiParts(now);

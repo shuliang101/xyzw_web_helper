@@ -590,31 +590,8 @@ export const useTokenStore = defineStore("tokens", () => {
         gameToken.importMethod === "bin" ||
         gameToken.importMethod === "wxQrcode"
       ) {
-        // Bin形式token刷新
-        let userToken: ArrayBuffer | null = await getArrayBuffer(tokenId);
-        let usedOldKey = false;
-
-        if (!userToken) {
-          const tokenByName = await getArrayBuffer(gameToken.name);
-          if (tokenByName) {
-            userToken = tokenByName;
-            usedOldKey = true;
-          }
-        }
-
-        if (userToken) {
-          const token = await transformToken(userToken);
-          updateToken(tokenId, { ...gameToken, token });
-          if (usedOldKey) {
-            const saved = await storeArrayBuffer(tokenId, userToken);
-            if (saved) {
-              await deleteArrayBuffer(gameToken.name);
-            }
-          }
-          refreshSuccess = true;
-        } else {
-          wsLogger.error(`Token刷新失败: 未找到BIN数据 [${tokenId}]`);
-        }
+        const refreshed = await refreshTokenFromBin(gameToken);
+        refreshSuccess = refreshed.success;
       }
     } catch (error) {
       wsLogger.error(`Token刷新过程出错 [${tokenId}]:`, error);
@@ -920,18 +897,41 @@ export const useTokenStore = defineStore("tokens", () => {
     return null;
   };
 
-  // Token刷新（从本地IndexedDB bin重新生成）
+  const getTokenBinBuffer = async (token: TokenData): Promise<ArrayBuffer | null> => {
+    const readLocal = (key: string) => getArrayBuffer(key).catch(() => null);
+    const local = await readLocal(token.id);
+    if (local) return local;
+
+    const sessionToken = localStorage.getItem("token");
+    if (token.binId != null && sessionToken) {
+      const response = await fetch(`/api/bins/${encodeURIComponent(token.binId)}/download`, {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      if (!response.ok) throw new Error(`下载 BIN 失败：${response.status}`);
+      const buffer = await response.arrayBuffer();
+      if (localStorage.getItem("token") !== sessionToken) throw new Error("登录会话已变更");
+      await storeArrayBuffer(token.id, buffer).catch(() => null);
+      return buffer;
+    }
+
+    const legacy = await readLocal(token.name);
+    if (legacy && token.name !== token.id) {
+      await storeArrayBuffer(token.id, legacy).catch(() => null);
+    }
+    return legacy;
+  };
+
+  // 从已保存的 BIN 重新生成 Token。
   const refreshTokenFromBin = async (token: TokenData): Promise<TokenRefreshResult> => {
     try {
-      let buffer: ArrayBuffer | null = await getArrayBuffer(token.id);
-      if (!buffer) {
-        buffer = await getArrayBuffer(token.name);
-      }
+      const sessionToken = localStorage.getItem("token");
+      const buffer = await getTokenBinBuffer(token);
       if (!buffer) {
         wsLogger.warn(`[TokenRefresh] 未找到 bin 数据: ${token.name}`);
         return { success: false, reason: "missing-bin" };
       }
       const refreshedToken = await transformToken(buffer);
+      if (localStorage.getItem("token") !== sessionToken) return { success: false, reason: "登录会话已变更" };
       updateToken(token.id, { token: refreshedToken, updatedAt: new Date().toISOString() });
       wsLogger.info(`[TokenRefresh] Token 已自动刷新: ${token.name}`);
       return { success: true, token: refreshedToken };
@@ -949,6 +949,7 @@ export const useTokenStore = defineStore("tokens", () => {
 
   const refreshTokensIfNeeded = async () => {
     for (const token of gameTokens.value) {
+      if (!token.token && token.binId != null) continue;
       const isStale = Date.now() - getTokenTimestamp(token) >= TOKEN_REFRESH_THRESHOLD;
       if (!isStale) continue;
 
@@ -979,20 +980,6 @@ export const useTokenStore = defineStore("tokens", () => {
   ) => {
     wsLogger.info(`开始创建连接: ${tokenId}`);
 
-    // 连接前检查token是否需要刷新
-    const targetToken = gameTokens.value.find((t) => t.id === tokenId);
-    if (
-      targetToken &&
-      (targetToken.importMethod === "bin" || targetToken.importMethod === "wxQrcode") &&
-      Date.now() - getTokenTimestamp(targetToken) >= TOKEN_REFRESH_THRESHOLD
-    ) {
-      const refreshed = await refreshTokenFromBin(targetToken);
-      if (refreshed.success) {
-        const latest = gameTokens.value.find((t) => t.id === tokenId);
-        if (latest) base64Token = latest.token;
-      }
-    }
-
     // 1. 获取连接锁，防止竞态条件
     const lockAcquired = await acquireConnectionLock(tokenId, "connect");
     if (!lockAcquired) {
@@ -1019,6 +1006,15 @@ export const useTokenStore = defineStore("tokens", () => {
       }
 
       // 5. 解析token
+      const targetToken = gameTokens.value.find((token) => token.id === tokenId);
+      if (targetToken && (targetToken.importMethod === "bin" || targetToken.importMethod === "wxQrcode")) {
+        base64Token = targetToken.token || base64Token;
+        if (!base64Token || Date.now() - getTokenTimestamp(targetToken) >= TOKEN_REFRESH_THRESHOLD) {
+          const refreshed = await refreshTokenFromBin(targetToken);
+          if (refreshed.success && refreshed.token) base64Token = refreshed.token;
+          else if (!base64Token) throw new Error(`无法从 BIN 获取 Token：${refreshed.reason}`);
+        }
+      }
       const parseResult = parseBase64Token(base64Token);
       let actualToken;
       if (parseResult.success) {
@@ -1957,23 +1953,21 @@ export const useTokenStore = defineStore("tokens", () => {
       return directName;
     }
 
-    return `角色_${Date.now()}`;
+    return String(bin?.originalName || bin?.filename || bin?.storedName || `角色_${bin.id}`)
+      .replace(/\.(bin|dmp)$/i, "");
   };
 
   /**
    * 从bin数据插入或更新token
    */
-  const upsertTokenFromBin = (
-    roleName: string,
-    tokenValue: string,
-    bin: any,
-  ) => {
+  const upsertTokenFromBin = (bin: any) => {
+    const roleName = deriveRoleNameFromBin(bin);
     const serverName = deriveServerFromBin(bin);
-    const existingToken = gameTokens.value.find((t) =>
-      (bin?.id !== undefined && String(t.binId) === String(bin.id)) || t.name === roleName,
-    );
+    const existingToken = gameTokens.value.find((t) => String(t.binId) === String(bin.id)) ??
+      gameTokens.value.find((t) =>
+        t.binId == null && bin.originalName && t.binOriginalName === bin.originalName,
+      );
     if (existingToken) {
-      existingToken.token = tokenValue;
       existingToken.binId = bin?.id ?? existingToken.binId;
       existingToken.binOriginalName =
         bin?.originalName || existingToken.binOriginalName || "";
@@ -1983,20 +1977,19 @@ export const useTokenStore = defineStore("tokens", () => {
       ) {
         existingToken.server = serverName;
       }
-      existingToken.updatedAt = new Date().toISOString();
       return existingToken;
     } else {
       const newToken: TokenData = {
         id: `token_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         name: roleName,
-        token: tokenValue,
+        token: "",
         wsUrl: null,
         server: serverName,
         binId: bin?.id,
         binOriginalName: bin?.originalName || "",
         importMethod: "bin",
         roleId: bin?.roleId ? String(bin.roleId) : undefined,
-        updatedAt: new Date().toISOString(),
+        createdAt: bin.createdAt,
       };
       gameTokens.value.push(newToken);
       return newToken;
@@ -2030,7 +2023,7 @@ export const useTokenStore = defineStore("tokens", () => {
   };
 
   /**
-   * 从远程后端恢复 bin 文件
+   * 从后端恢复账号列表，使用账号时再下载 BIN 并生成 Token。
    */
   const restoreTokensFromRemoteBins = async (force = false) => {
     if (remoteBinSyncing.value) {
@@ -2054,9 +2047,11 @@ export const useTokenStore = defineStore("tokens", () => {
         throw new Error(`加载远程bin失败: ${binsResponse.status}`);
       }
       const data = await binsResponse.json();
+      if (localStorage.getItem("token") !== sessionToken) return { restored: false };
       const bins = Array.isArray(data?.bins) ? data.bins : [];
       const currentUserId = getStoredUserId();
       const filteredBins = bins.filter((bin: any) => {
+        if (bin?.id == null) return false;
         if (!currentUserId) return true;
         const ownerId = bin?.userId ?? bin?.user_id ?? bin?.ownerId;
         if (ownerId === undefined || ownerId === null) {
@@ -2074,41 +2069,12 @@ export const useTokenStore = defineStore("tokens", () => {
         return { restored: false };
       }
 
-      let restoredCount = 0;
-      for (const bin of filteredBins) {
-        try {
-          const downloadResponse = await fetch(`/api/bins/${bin.id}/download`, {
-            headers: {
-              Authorization: `Bearer ${sessionToken}`,
-            },
-          });
-          if (!downloadResponse.ok) {
-            continue;
-          }
-
-          const buffer = await downloadResponse.arrayBuffer();
-          const roleName = deriveRoleNameFromBin(bin);
-          const tokenValue = await transformToken(buffer);
-          const upsertedToken = upsertTokenFromBin(roleName, tokenValue, bin);
-          if (storeArrayBuffer && upsertedToken?.id) {
-            // New cache key: token.id. Keep a legacy name key for compatibility fallback.
-            await storeArrayBuffer(upsertedToken.id, buffer).catch(() => null);
-            if (upsertedToken.name && upsertedToken.name !== upsertedToken.id) {
-              await storeArrayBuffer(upsertedToken.name, buffer).catch(() => null);
-            }
-          }
-          restoredCount++;
-        } catch (error) {
-          console.warn("恢复bin失败", error);
-        }
-      }
+      for (const bin of filteredBins) upsertTokenFromBin(bin);
       remoteBinSynced.value = true;
-      if (restoredCount > 0) {
-        setDefaultTokenIfNeeded();
-      }
+      setDefaultTokenIfNeeded();
       await syncTokenPreferences(true);
       await syncTokenIdentities(true);
-      return { restored: restoredCount > 0 };
+      return { restored: true };
     } catch (error) {
       console.error("同步远程bin失败", error);
       return { restored: false, error };
@@ -2167,6 +2133,7 @@ export const useTokenStore = defineStore("tokens", () => {
     remoteBinSyncing,
     remoteBinSynced,
     refreshTokenFromSavedBin,
+    getTokenBinBuffer,
     syncTokenPreferences,
     setTokenPinned,
     syncTokenIdentities,

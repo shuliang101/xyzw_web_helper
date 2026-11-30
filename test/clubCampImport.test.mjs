@@ -11,6 +11,7 @@ import https from 'node:https';
 import { EventEmitter } from 'node:events';
 import { transformBinToToken } from '../server/utils/gameWebSocket.js';
 import { LINEUP_RULES, getLineupType } from '../server/shared/lineupRules.js';
+import * as campSchedule from '../server/shared/campSchedule.js';
 import { getLineupType as frontendLineupType } from '../src/utils/HeroList.js';
 
 assert.equal(frontendLineupType, getLineupType);
@@ -48,6 +49,7 @@ const shared = {
   './filenameEncoding.js': synthetic({ decodeUploadFilename }),
   '../utils/filenameEncoding.js': synthetic({ decodeUploadFilename }),
   '../shared/lineupRules.js': synthetic({ LINEUP_RULES, getLineupType }),
+  '../shared/campSchedule.js': synthetic(campSchedule),
 };
 const dbModule = new vm.SourceTextModule(fs.readFileSync('server/utils/clubCampDb.js', 'utf8'), { context });
 await dbModule.link((specifier) => shared[specifier]);
@@ -79,11 +81,32 @@ assert.equal(campDb.prepare('SELECT camp_formation FROM club_camp_members WHERE 
 console.log('PASS: startup migration repairs previously saved master and member names');
 const accountDb = new Database(':memory:');
 accountDb.exec('CREATE TABLE bins (id INTEGER PRIMARY KEY, role_id TEXT, file_path TEXT, original_name TEXT, stored_name TEXT, created_at TEXT)');
+accountDb.exec(`CREATE TABLE club_car_revive_pill_daily_stats (
+  stat_date TEXT, role_id TEXT, name TEXT, revive_pill_count INTEGER, sampled_at TEXT,
+  run_type TEXT, plan_id INTEGER, created_at TEXT, updated_at TEXT,
+  UNIQUE(stat_date, role_id)
+)`);
+// Exercise the production writer against the same database used by the statistics page.
+const carSource = fs.readFileSync('server/services/clubCarService.js', 'utf8');
+const pillWriter = new vm.SourceTextModule(`
+  import db from '../utils/db.js';
+  const REVIVE_PILL_ITEM_ID = 1017;
+  const parseDateSafe = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? null : date; };
+  ${carSource.slice(carSource.indexOf('const readItemCount ='), carSource.indexOf('const readCarResearchLevel ='))}
+`, { context });
+await pillWriter.link(() => synthetic({ default: accountDb }));
+await pillWriter.evaluate();
 const logins = [];
 let failAuth = false;
 let failConnect = false;
 let disconnects = 0;
 let defenders = {};
+let opponentMapOverride = null;
+const shanghaiMatchDay = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return new Date(`${values.year}-${values.month}-${values.day}T00:00:00Z`).getUTCDay();
+};
 let dailyStats = { attackCnt: 0, aSuccessCnt: 0 };
 let battleWins = true;
 let refreshedWins = null;
@@ -99,17 +122,64 @@ let presetTeams = { '1': { teamInfo: { '1': { heroId: 100 } } } };
 let targetTeamResponses = new Map();
 const targetTeamRequests = [];
 const targetTeamFailures = new Set();
+let beforeTargetTeam = null;
 const attacks = [];
 const attackRequests = [];
 const campInfoRequests = [];
 let beforeAttack = null;
+let roleStatistics = { statistics: { 'last:login:time': 1793066400 } };
+let afterFormationSwitch = null;
+let ignoreFormationSwitch = false;
+const petAttacks = [];
+let failSeedSync = false;
+const sessionCommands = [];
+const seedFor = (timestamp) => {
+  const mixed = (Number(timestamp) | 0) ^ 2118920861;
+  return ((((mixed << 16) | (mixed >>> 16)) >>> 0) ^ 797788954 ^ 1513922175) >>> 0;
+};
 const members = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [String(i + 1), { roleId: i + 1, name: `Member ${i + 1}` }]));
 class Client {
   constructor(url) { this.url = url; }
   async connect() { if (failConnect || connectFailures.has(this.url)) throw new Error('mock connection timeout'); }
   async sendWithPromise(command, params = {}) {
+    assert.equal(this.commandPending, undefined, 'Only one game command may be in flight per camp connection');
+    this.commandPending = command;
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      return await this.executeCommand(command, params);
+    } finally {
+      this.commandPending = undefined;
+    }
+  }
+  async executeCommand(command, params = {}) {
+    const previousCommand = this.lastCommand;
+    this.lastCommand = command;
+    sessionCommands.push({ client: this, command, params });
     if (command === 'legion_getinfo') return { info: { id: 123, name: 'Test club', members } };
-    if (command === 'role_getroleinfo') return { role: { roleId: 2 } };
+    if (command === 'role_getroleinfo') {
+      this.roleLoaded = true;
+      const result = { role: { roleId: 2, ...roleStatistics } };
+      return wrappedResponses ? { body: result } : result;
+    }
+    if (command === 'system_custom') {
+      assert.equal(this.roleLoaded, true, 'Load the role before synchronizing the session seed');
+      assert.equal(params.key, 'randomSeed');
+      assert.equal(params.value, seedFor(1793066400));
+      if (failSeedSync) throw new Error('[200020] mock seed rejected');
+      // Yield once so sending business commands before awaiting seed sync is caught.
+      await new Promise(resolve => setImmediate(resolve));
+      this.seedSynced = true;
+      return {};
+    }
+    if (command === 'fight_startlevel') {
+      assert.equal(this.seedSynced, true, 'Initialize battles after synchronizing the session seed');
+      this.battleInitialized = true;
+      return { battleData: { version: 'mock-version' } };
+    }
+    if (command.startsWith('club_') || command.startsWith('presetteam_')) {
+      assert.equal(this.seedSynced, true, '[200020] business commands require completed session initialization');
+      assert.equal(this.battleInitialized, true, 'Camp commands require the same battle initialization as batch tasks');
+    }
     if (command === 'club_getinfo') {
       campInfoRequests.push(this.url);
       const stats = playerDailyStats.get(this.url) || dailyStats;
@@ -117,18 +187,33 @@ class Client {
       const now = new Date();
       const dayKey = String(now.getFullYear() % 100).padStart(2, '0') + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
       const info = {
-        club: { oppoMap: { enemy: { defenders: structuredClone(defenders) } } },
+        club: { oppoMap: opponentMapOverride || { [shanghaiMatchDay()]: { defenders: structuredClone(defenders) } } },
         siege: { attackMap: { [dayKey]: { ...(staleStats ? {attackCnt: 0, aSuccessCnt: 0} : stats) } } },
       };
       return wrappedResponses ? { body: info } : info;
     }
-    if (command === 'presetteam_getinfo') return { presetTeamInfo: presetTeams };
+    if (command === 'presetteam_getinfo') {
+      return { presetTeamInfo: { useTeamId: this.activeFormation ?? 1, presetTeamInfo: presetTeams } };
+    }
+    if (command === 'presetteam_saveteam') {
+      if (!ignoreFormationSwitch) this.activeFormation = params.teamId;
+      afterFormationSwitch?.();
+      return {};
+    }
+    if (command === 'club_attackmonster') {
+      petAttacks.push(params);
+      return { body: { battleData: { result: { accept: { ext: { curHP: 0 } } } } } };
+    }
     if (command === 'club_gettargetteam' || command === 'role_gettargetteam') {
       targetTeamRequests.push({ command, targetId: params.targetId });
+      beforeTargetTeam?.(this.url, params);
       if (command === 'club_gettargetteam' && targetTeamFailures.has(params.targetId)) throw new Error('mock team unavailable');
+      this.lastTeamTarget = params.targetId;
       return targetTeamResponses.get(params.targetId) || {};
     }
     if (command === 'club_attack') {
+      assert.equal(previousCommand, 'club_gettargetteam', 'Every attack must immediately follow a fresh camp target query, even after scans, refreshes or repeated attacks');
+      assert.equal(this.lastTeamTarget, params.targetId, 'The queried target must match the attacked target');
       attackRequests.push({ ...params, playerBin: this.url });
       beforeAttack?.(this.url, params);
       const stats = playerDailyStats.get(this.url) || dailyStats;
@@ -147,6 +232,7 @@ class Client {
 }
 const service = new vm.SourceTextModule(fs.readFileSync('server/services/clubCampService.js', 'utf8'), { context });
 await service.link((specifier) => {
+  if (specifier === './clubCarService.js') return pillWriter;
   if (specifier === '../utils/clubCampDb.js') return synthetic({ default: campDb });
   if (specifier === '../utils/db.js') return synthetic({ default: accountDb });
   if (specifier === '../utils/gameWebSocket.js') return synthetic({
@@ -163,7 +249,7 @@ await service.link((specifier) => {
   return shared[specifier];
 });
 await service.evaluate();
-const { uploadClubCampMasterBin, syncClubCampMembers, getClubCampConfig, updateClubCampConfig, updateClubCampMember, runClubCamp, setClubCampMembersEnabled } = service.namespace;
+const { uploadClubCampMasterBin, syncClubCampMembers, getClubCampConfig, updateClubCampConfig, updateClubCampMember, runClubCamp, setClubCampMembersEnabled, getClubCampLogs } = service.namespace;
 assert.equal(getClubCampConfig().maxDataRefreshRetries, 3);
 for (const value of [0, 1, 7, 20]) {
   assert.equal(updateClubCampConfig({ maxDataRefreshRetries: value }).maxDataRefreshRetries, value);
@@ -202,6 +288,26 @@ try {
   assert.equal(logins.length, 1, 'Known BINs must not be logged into for 29 unmatched members');
   assert.equal(campDb.prepare('SELECT bound_bin_path FROM club_camp_members WHERE role_id=?').get('1').bound_bin_path, path.join(config.uploadDir, '1.bin'));
   console.log('PASS: 30 members + 2 known BINs require only the master login');
+
+  const { getDueClubCampMembers } = service.namespace;
+  const originalConfig = getClubCampConfig();
+  updateClubCampConfig({ enabled: true, campTime: '10:00' });
+  for (const invalidTime of ['09:59', '22:00', 'not-a-time']) {
+    assert.throws(() => updateClubCampConfig({ campTime: invalidTime }), /开放时段/);
+  }
+  assert.throws(() => updateClubCampConfig({ campTime: '22:00' }), (error) => error.status === 400);
+  for (const [day, expected] of [[23, 0], [24, 1], [25, 1], [26, 1], [27, 0], [28, 0], [29, 0]]) {
+    assert.equal(getDueClubCampMembers(new Date(`2026-11-${day}T02:00:00Z`)).length, expected);
+  }
+  assert.equal(getDueClubCampMembers(new Date('2026-11-24T01:59:00Z')).length, 0, 'Do not run before 10:00 Shanghai time');
+  assert.equal(getDueClubCampMembers(new Date('2026-11-24T13:59:00Z')).length, 0, 'Only run at the configured time');
+  updateClubCampConfig({ campTime: '21:59' });
+  assert.equal(getDueClubCampMembers(new Date('2026-11-24T13:59:00Z')).length, 1, '21:59 Shanghai time is the last valid execution minute');
+  assert.equal(getDueClubCampMembers(new Date('2026-11-24T14:00:00Z')).length, 0, '22:00 Shanghai time is closed');
+  assert.equal(getDueClubCampMembers(new Date('2026-11-26T13:59:00Z')).length, 1, 'Thursday remains open through 21:59 Shanghai time');
+  assert.equal(getDueClubCampMembers(new Date('2026-11-26T14:00:00Z')).length, 0, 'Thursday closes at 22:00 Shanghai time');
+  updateClubCampConfig(originalConfig);
+  console.log('PASS: automatic camp runs only Tuesday through Thursday in Shanghai time');
 
   const encodedUpload = upload('encoded.bin');
   encodedUpload.originalname = garbledFilename;
@@ -326,6 +432,9 @@ try {
     assert.equal(result.detail[0].skippedReason, 'bin login failed');
     assert.equal(result.detail[1].roleId, '2');
     assert.equal(result.detail[1].errors.length, 0);
+    const summaryLog = getClubCampLogs(1)[0];
+    assert.ok(summaryLog.message.includes(`执行异常 1 人（${result.detail[0].name}）`));
+    assert.ok(!summaryLog.message.includes(result.detail[1].name));
     assert.equal(campDb.prepare('SELECT last_camp_status FROM club_camp_members WHERE role_id=?').get('1').last_camp_status, 'skipped');
     assert.equal(logins.length, 2);
     failures.clear();
@@ -374,6 +483,7 @@ try {
     dailyStats = { attackCnt: 0, aSuccessCnt: 0 };
     attacks.length = 0;
     targetTeamRequests.length = 0;
+    beforeTargetTeam = null;
     refreshedWins = null;
     staleStats = false;
     battleWins = true;
@@ -394,6 +504,58 @@ try {
   assert.equal(attacks.length, 0, 'An empty selected formation must never fall back to formation 1');
   assert.throws(() => updateClubCampMember(memberId, { campFormation: 0 }), /1～6/);
   console.log('PASS: members use their own formation; legacy defaults migrate without changing explicit selections; empty formations do not silently switch');
+
+  const initialRoleStatistics = roleStatistics;
+  const initialPreset = presetTeams['3'];
+  try {
+    updateClubCampMember(memberId, { campFormation: 3 });
+    updateClubCampConfig({ attackPet: true });
+    setupBattle();
+    presetTeams['3'] = { teamInfo: { 1: { heroId: 300, level: 105 } } };
+    roleStatistics = {
+      ...initialRoleStatistics,
+      pet: { petUId: 'old-pet' },
+      heroes: { 300: { level: 95 } },
+    };
+    afterFormationSwitch = () => {
+      presetTeams['3'] = { teamInfo: { 1: { heroId: 301, level: 105 } } };
+      roleStatistics = { ...initialRoleStatistics, pet: { petUId: 'switched-pet' }, lordWeaponId: 8, heroes: { 301: { level: 105 } } };
+    };
+    const firstCommand = sessionCommands.length;
+    const result = await runClubCamp({ roleIds: ['1'] });
+    assert.equal(result.failedMembers, 0);
+    assert.equal(result.detail[0].petWin, true);
+    const commands = sessionCommands.slice(firstCommand);
+    const switchIndex = commands.findIndex(({ command }) => command === 'presetteam_saveteam');
+    assert.equal(commands[switchIndex].params.teamId, 3);
+    assert.deepEqual(commands.slice(switchIndex + 1, switchIndex + 3).map(({ command }) => command),
+      ['presetteam_getinfo', 'role_getroleinfo']);
+    assert.equal(attacks[0].teamSetParams.petUId, 'switched-pet');
+    assert.equal(attacks[0].teamSetParams.battleTeam['1'], 301);
+    assert.equal(attacks[0].teamSetParams.lordWeaponId, 8);
+    assert.deepEqual(petAttacks.at(-1).teamSetParams, attacks[0].teamSetParams);
+    assert.ok(getClubCampLogs().some(({ detail }) => detail?.heroLevels?.['301'] === 105 && detail.petEquipped));
+
+    setupBattle();
+    afterFormationSwitch = null;
+    presetTeams['3'].pet = { petUId: 'preset-pet' };
+    defenders = {};
+    await runClubCamp({ roleIds: ['1'] });
+    assert.equal(petAttacks.at(-1).teamSetParams.petUId, 'preset-pet');
+
+    setupBattle();
+    ignoreFormationSwitch = true;
+    const failed = await runClubCamp({ roleIds: ['1'] });
+    assert.equal(failed.failedMembers, 1);
+    assert.equal(attacks.length, 0);
+  } finally {
+    afterFormationSwitch = null;
+    ignoreFormationSwitch = false;
+    roleStatistics = initialRoleStatistics;
+    presetTeams['3'] = initialPreset;
+    updateClubCampConfig({ attackPet: false });
+  }
+  console.log('PASS: camp switches the game preset and uses refreshed formation, level and pet data in both battles');
 
   const forbidden = updateClubCampMember(memberId, { campFormation: 1, campForbiddenLineups: ['三蜀', '毒爆', '三蜀', 'invalid'] });
   assert.deepEqual(Array.from(forbidden.campForbiddenLineups), ['三蜀', '毒爆']);
@@ -422,7 +584,7 @@ try {
   assert.equal(filtered.failedMembers, 0);
   assert.deepEqual(attacks.map(attack => attack.targetId), [201, 201]);
   assert.deepEqual(Array.from(filtered.detail[0].targets, target => target.lineupType), ['吕布', '吕布']);
-  assert.equal(targetTeamRequests.filter(req => req.command === 'club_gettargetteam').length, 3, 'Cache each eligible target once and exclude disallowed hell targets');
+  assert.equal(targetTeamRequests.filter(req => req.command === 'club_gettargetteam').length, 5, 'Cache the three eligible lineups for filtering and query the chosen target again before each of the two attacks');
   assert.ok(targetTeamRequests.some(req => req.command === 'role_gettargetteam' && req.targetId === 203));
   targetTeamFailures.clear();
 
@@ -482,6 +644,113 @@ try {
   const eventCount = () => campDb.prepare('SELECT max(id) id FROM club_camp_run_logs').get().id || 0;
   const eventsSince = id => campDb.prepare('SELECT * FROM club_camp_run_logs WHERE id>? ORDER BY id').all(id);
 
+  {
+    const ids = prepareQueue([{ id: 1, type: 'normal' }], 1);
+    const matchDay = shanghaiMatchDay();
+    defenders = { '1': { roleId: 201, name: 'Today target', challengeCnt: 0 } };
+    opponentMapOverride = {
+      [(matchDay + 6) % 7]: { name: 'Previous opponent', defenders: Object.fromEntries(Array.from({ length: 30 }, (_, index) => [index + 1, { roleId: 900 + index, challengeCnt: 0 }])) },
+      [matchDay]: { name: 'Today opponent', defenders: structuredClone(defenders) },
+      [(matchDay + 1) % 7]: { name: 'Future opponent', defenders: { '1': { roleId: 999, challengeCnt: 0 } } },
+    };
+    const logStart = eventCount();
+    const selected = await runClubCamp({ roleIds: ids });
+    assert.equal(selected.attacks, 1);
+    assert.equal(attacks[0].targetId, 201);
+    assert.ok(targetTeamRequests.every(item => item.targetId === 201), 'Never query other match days');
+    const selection = eventsSince(logStart).map(row => JSON.parse(row.detail || '{}')).find(detail => detail.stage === 'select');
+    assert.equal(selection.eligibleTargets, 1, 'Count only today instead of pooling all opponents');
+
+    prepareQueue([{ id: 1, type: 'normal' }], 1);
+    delete opponentMapOverride[matchDay];
+    const missing = await runClubCamp({ roleIds: ids });
+    assert.equal(missing.attacks, 0);
+    assert.equal(targetTeamRequests.length, 0, 'No fallback to historical or future opponents');
+    opponentMapOverride = null;
+    console.log('PASS: target selection uses only the Shanghai match day, excludes other days from counts and queries, and skips missing days');
+  }
+
+  for (const [count, wrapped] of [[37, false], [42, true]]) {
+    const ids = prepareQueue([{ id: 1, type: 'normal' }], 1);
+    defenders = {};
+    wrappedResponses = wrapped;
+    roleStatistics = { statistics: { 'last:login:time': 1793066400 }, items: { 1017: { quantity: count } } };
+    const sampled = await runClubCamp({ roleIds: ids, runType: 'camp_auto' });
+    assert.equal(sampled.attacks, 0);
+    assert.equal(sampled.failedMembers, 0);
+    assert.equal(sampled.detail[0].revivePillCount, count);
+    const saved = accountDb.prepare('SELECT * FROM club_car_revive_pill_daily_stats WHERE role_id=?').all('1');
+    assert.equal(saved.length, 1, 'Repeated camp logins update the same daily statistic');
+    assert.equal(saved[0].revive_pill_count, count);
+    assert.equal(saved[0].name, sampled.detail[0].name);
+    assert.equal(saved[0].run_type, 'camp_auto');
+    assert.ok(sampled.detail[0].revivePillSampledAt);
+  }
+  wrappedResponses = false;
+  roleStatistics = { statistics: { 'last:login:time': 1793066400 } };
+  console.log('PASS: camp logins update the shared revive pill daily statistics even without targets, handle wrapped responses, and upsert repeated samples');
+
+  // Exercise role response wrappers, statistic aliases and Map payloads used by clients.
+  for (const statistics of [
+    { statistics: { 'last:login:time': 1793066400 } },
+    { statistics: { lastLoginTime: '1793066400' } },
+    { statisticsTime: { last_login_time: 1793066400 } },
+    { statistics: {}, statisticsTime: new Map([['last:login:time', 1793066400]]) },
+  ]) {
+    const ids = prepareQueue([{ id: 1, type: 'normal' }], 1);
+    roleStatistics = statistics;
+    wrappedResponses = true;
+    defenders = { '1': { roleId: 201, name: 'Initialized target', challengeCnt: 0 } };
+    const start = sessionCommands.length;
+    const logStart = eventCount();
+    const initialized = await runClubCamp({ roleIds: ids });
+    assert.equal(initialized.failedMembers, 0);
+    assert.equal(initialized.attacks, 1);
+    assert.deepEqual(sessionCommands.slice(start, start + 3).map(item => item.command), ['role_getroleinfo', 'system_custom', 'fight_startlevel']);
+    assert.equal(sessionCommands.slice(start).filter(item => item.command === 'system_custom').length, 1);
+    const memberLogs = eventsSince(logStart).map(log => ({ ...log, detail: JSON.parse(log.detail || '{}') })).filter(log => log.detail.roleId === '1');
+    assert.ok(memberLogs.every(log => log.detail.runId === initialized.runId), 'All player logs must be tied to the same execution batch');
+    const seedLog = memberLogs.findIndex(log => log.message.includes('会话初始化完成'));
+    const attackLog = memberLogs.findIndex(log => log.detail.stage === 'attack');
+    assert.ok(seedLog >= 0 && attackLog > seedLog, 'The log timeline must show session initialization before attack');
+    const battleLog = memberLogs.find(log => log.detail.stage === 'battle');
+    assert.equal(battleLog.detail.win, true);
+    assert.equal(battleLog.detail.targetRoleId, '201');
+    assert.equal(battleLog.detail.todayAttacks, 1);
+    assert.equal(battleLog.detail.todayWins, 1);
+    assert.ok(battleLog.detail.elapsedMs >= 0);
+    assert.ok(memberLogs.some(log => log.message.includes('玩家执行结束')));
+  }
+  roleStatistics = { statistics: { 'last:login:time': 1793066400 } };
+  for (const failure of ['seed', 'missing login time', 'invalid login time']) {
+    const ids = prepareQueue([{ id: 1, type: 'normal' }], 1);
+    failSeedSync = failure === 'seed';
+    if (failure !== 'seed') roleStatistics = { statistics: failure === 'missing login time' ? {} : { 'last:login:time': 'invalid' } };
+    const start = sessionCommands.length;
+    const disconnectedBefore = disconnects;
+    const logStart = eventCount();
+    const failedInit = await runClubCamp({ roleIds: ids });
+    assert.equal(failedInit.failedMembers, 1);
+    assert.equal(failedInit.skippedMembers, 0, 'Session initialization failures are not BIN login failures');
+    assert.equal(failedInit.attacks, 0);
+    assert.match(failedInit.detail[0].errors[0], /营地会话初始化失败/);
+    assert.ok(sessionCommands.slice(start).every(item => ['role_getroleinfo', 'system_custom'].includes(item.command)), 'Do not send business commands after failed initialization');
+    assert.equal(disconnects, disconnectedBefore + 1, 'Always disconnect a failed session');
+    assert.ok(eventsSince(logStart).some(row => row.status === 'partial' && row.message.includes(`执行异常 1 人（${failedInit.detail[0].name}）`)), 'The summary names the member whose session initialization failed');
+    if (failure === 'seed') {
+      const errorLog = eventsSince(logStart).find(row => row.status === 'error');
+      const details = JSON.parse(errorLog.detail);
+      assert.equal(details.command, 'system_custom');
+      assert.equal(String(details.errorCode), '200020');
+      assert.equal(details.timeoutMs, 5000);
+      assert.deepEqual(details.params, { key: 'randomSeed' }, 'Command diagnostics retain useful parameters without dumping session seed or credentials');
+      assert.match(eventsSince(logStart).find(row => row.status === 'failed').message, /命令 system_custom/);
+    }
+  }
+  roleStatistics = { statistics: { 'last:login:time': 1793066400 } };
+  failSeedSync = false;
+  console.log('PASS: camp initializes role and random seed before business commands, handles wrapped/aliased statistics, and stops cleanly on initialization failure');
+
   let queueIds = prepareQueue([{ id: 1, type: 'main' }, { id: 2, type: 'normal' }]);
   defenders = { '1': { roleId: 201, name: 'Hard target', challengeCnt: 3 } };
   battleResolver = binPath => binPath.endsWith('1.bin');
@@ -492,6 +761,10 @@ try {
   assert.equal(result.totalMembers, 2);
   assert.equal(result.attacks, 2);
   assert.ok(result.detail.every(item => !item.deferred));
+  const requeuedSessions = sessionCommands.filter(item => item.command === 'club_attack' && item.client.url.endsWith('1.bin')).slice(-1);
+  assert.equal(requeuedSessions.length, 1);
+  const resumedClient = requeuedSessions[0].client;
+  assert.deepEqual(sessionCommands.filter(item => item.client === resumedClient).slice(0, 2).map(item => item.command), ['role_getroleinfo', 'system_custom'], 'A requeued player initializes the new connection before resuming attacks');
 
   queueIds = prepareQueue([{ id: 1, type: 'main' }, { id: 2, type: 'main' }]);
   defenders = { '1': { roleId: 201, name: 'Normal target', challengeCnt: 0 } };
@@ -603,6 +876,9 @@ try {
   assert.deepEqual(attackRequests.map(item => [item.challengeCnt, item.failCnt]), [[0, 0], [2, 1]]);
   assert.equal(campInfoRequests.length, 3, 'Refresh after conflict and after successful battle');
   assert.ok(eventsSince(refreshLogStart).some(row => row.status === 'warning' && row.message.includes('刷新后重新选择目标')));
+  const conflictLog = eventsSince(refreshLogStart).find(row => row.status === 'error');
+  assert.deepEqual(JSON.parse(conflictLog.detail).params, { targetId: 201, nodeId: 1, challengeCnt: 0, failCnt: 0, useItem: false });
+  assert.equal(JSON.parse(conflictLog.detail).command, 'club_attack');
 
   queueIds = prepareQueue([{ id: 1, type: 'normal' }], 1);
   wrappedResponses = true;
@@ -619,6 +895,24 @@ try {
   assert.equal(result.failedMembers, 0);
   assert.deepEqual(attackRequests.map(item => item.targetId), [201, 202]);
   assert.equal(result.attacks, 1);
+
+  queueIds = prepareQueue([{ id: 1, type: 'normal' }], 4);
+  defenders = {
+    '1': { roleId: 201, name: 'First opponent', challengeCnt: 0 },
+    '30': { roleId: 230, name: 'Persistent conflict', challengeCnt: 2, failCnt: 0 },
+    '31': { roleId: 231, name: 'Next opponent', challengeCnt: 3 },
+    '32': { roleId: 232, name: 'Another opponent', challengeCnt: 3 },
+  };
+  battleResolver = (_binPath, params) => params.targetId !== 201;
+  beforeAttack = (_binPath, params) => {
+    if (params.targetId === 230) throw new Error('[13000070] 当前数据已发生变化');
+  };
+  result = await runClubCamp({ roleIds: queueIds });
+  assert.deepEqual(attackRequests.map(item => item.targetId), [201, 201, 230, 231, 232]);
+  assert.equal(result.failedMembers, 0);
+  assert.equal(result.attacks, 4, 'Rejected attacks do not consume a challenge');
+  assert.equal(result.detail[0].wins, 2);
+  assert.equal(result.detail[0].losses, 2);
 
   queueIds = prepareQueue([{ id: 1, type: 'normal' }]);
   defenders = { '1': { roleId: 201, name: 'Changed difficulty', challengeCnt: 3 } };
@@ -692,6 +986,54 @@ try {
   assert.equal(campInfoRequests.length, 1, 'Unrelated errors do not trigger stale-data refresh retries');
   beforeAttack = null;
   console.log('PASS: stale camp data refreshes target counters and lineups, reselects eligible targets, respects fresh daily limits, and bounds retries without counting rejected attacks');
+
+  for (const changedLineup of [teamResponse([108, 112, 120]), {}]) {
+    queueIds = prepareQueue([{ id: 1, type: 'normal', lineups: ['毒爆'] }], 1);
+    defenders = { '1': { roleId: 201, name: 'Lineup changed after scan', challengeCnt: 0 } };
+    targetTeamResponses.set(201, teamResponse([107, 116]));
+    beforeTargetTeam = () => {
+      if (targetTeamRequests.length === 2) targetTeamResponses.set(201, changedLineup);
+    };
+    result = await runClubCamp({ roleIds: queueIds });
+    assert.equal(result.failedMembers, 0);
+    assert.equal(attackRequests.length, 0, 'A newly forbidden or unknown lineup must not bypass bans using the scan cache');
+    assert.equal(targetTeamRequests.length, 2, 'Stop after rejecting the freshly queried lineup instead of looping');
+    assert.equal(result.detail[0].skippedReason, 'no allowed lineup');
+  }
+
+  queueIds = prepareQueue([{ id: 1, type: 'normal', lineups: ['毒爆'] }], 1);
+  defenders = {
+    '1': { roleId: 201, name: 'Newly forbidden', challengeCnt: 0 },
+    '2': { roleId: 203, name: 'Still allowed', challengeCnt: 0 },
+  };
+  targetTeamResponses.set(201, teamResponse([107, 116]));
+  beforeTargetTeam = () => {
+    if (targetTeamRequests.length === 3) targetTeamResponses.set(201, teamResponse([108, 112, 120]));
+  };
+  result = await runClubCamp({ roleIds: queueIds });
+  assert.equal(result.failedMembers, 0);
+  assert.deepEqual(attacks.map(attack => attack.targetId), [203], 'Reselect another allowed opponent after the final query reveals a forbidden lineup');
+
+  queueIds = prepareQueue([{ id: 1, type: 'normal' }], 1);
+  defenders = { '1': { roleId: 201, name: 'Camp query failed', challengeCnt: 0 } };
+  targetTeamFailures.add(201);
+  result = await runClubCamp({ roleIds: queueIds });
+  assert.equal(result.failedMembers, 1);
+  assert.equal(attackRequests.length, 0, 'Do not attack when the fresh camp target query fails');
+  assert.deepEqual(targetTeamRequests.map(request => request.command), ['club_gettargetteam'], 'Ordinary role queries cannot substitute for the camp query before attack');
+  targetTeamFailures.clear();
+
+  queueIds = prepareQueue([{ id: 1, type: 'normal' }], 1);
+  defenders = { '1': { roleId: 201, name: 'Camp query conflict', challengeCnt: 0 } };
+  beforeTargetTeam = () => {
+    if (targetTeamRequests.length === 1) throw new Error('[13000070] 当前数据已发生变化');
+  };
+  result = await runClubCamp({ roleIds: queueIds });
+  assert.equal(result.failedMembers, 0);
+  assert.equal(result.attacks, 1);
+  assert.equal(targetTeamRequests.length, 2, 'Refresh and retry when the camp target query itself returns a data conflict');
+  console.log('PASS: each attack freshly queries its exact camp target, rejects changed forbidden/unknown lineups, reselects alternatives, and handles query errors safely');
+
   for (const retries of [0, 1, 2]) {
     queueIds = prepareQueue([{ id: 1, type: 'normal' }], 1);
     updateClubCampConfig({ maxDataRefreshRetries: retries });
@@ -713,6 +1055,11 @@ try {
   updateClubCampConfig({ maxDataRefreshRetries: 3 });
   beforeAttack = null;
   console.log('PASS: configured retry limits control actual attack attempts, refreshes and logs; zero disables retries');
+  const recentLogs = getClubCampLogs(1000);
+  assert.ok(recentLogs.length > 200 && recentLogs.length <= 1000, 'Detailed logs can be retrieved beyond the old 200-row cap');
+  assert.ok(recentLogs.every((log, index) => !index || recentLogs[index - 1].id > log.id));
+  assert.ok(recentLogs.some(log => log.detail?.command === 'club_attack'));
+  console.log('PASS: detailed logs retain batch IDs, initialization order, target counters, battle results, error commands/codes and timings');
   }
 } finally {
   campDb.close();

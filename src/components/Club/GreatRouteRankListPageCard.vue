@@ -10,10 +10,11 @@
             class="header-icon"
           />
           <div class="header-title">
-            <h2>伟大航路积分榜</h2>
+            <h2>{{ monthlyGroupOnly ? "本俱乐部月赛分组" : "伟大航路积分榜" }}</h2>
             <p v-if="currentWarType">
-              当前岛屿：{{ getRankParams(currentWarType).name }}
+              当前岛屿：{{ getRankParams(currentWarType)?.name || "未知" }}
             </p>
+            <p v-if="monthlyGroup">第 {{ monthlyGroup.teamIndex }} 组 · 本俱乐部积分排名 {{ monthlyGroup.currentRank }}</p>
             <p v-else>俱乐部积分排名</p>
           </div>
         </div>
@@ -21,11 +22,11 @@
         <!-- 数据统计区 -->
         <div
           class="stats-section"
-          v-if="battleRecords1 && battleRecords1.legionRankList"
+          v-if="monthlyGroupOnly ? monthlyGroup : battleRecords1"
         >
           <div class="stat-item">
             <span class="stat-label">总俱乐部数:</span>
-            <n-tag type="success">{{ rankList.length }}</n-tag>
+            <n-tag type="success">{{ monthlyGroupOnly ? monthlyGroup.legionRankList.length : rankList.length }}</n-tag>
           </div>
         </div>
       </div>
@@ -35,7 +36,7 @@
         <div class="function-right">
           <n-button
             size="small"
-            :disabled="loading1"
+            :disabled="loading1 || (monthlyGroupOnly && exportLoading)"
             @click="handleRefresh1"
             class="action-btn refresh-btn"
           >
@@ -46,6 +47,7 @@
             >查询</n-button
           >
           <n-button
+            v-if="!monthlyGroupOnly"
             type="primary"
             size="small"
             :disabled="fullRankList.length === 0 || loading1 || exportLoading"
@@ -59,11 +61,42 @@
               </n-icon> </template
             >{{ exportLoading ? `导出中 ${exportProgress}` : "导出" }}</n-button
           >
+          <n-button
+            v-if="monthlyGroupOnly"
+            type="primary"
+            size="small"
+            :disabled="loading1 || !monthlyGroup || exportLoading"
+            :loading="exportLoading"
+            @click="handleMonthlyGroupImageExport"
+            class="action-btn export-btn"
+          >
+            <template #icon>
+              <n-icon><Copy /></n-icon>
+            </template>
+            导出图片
+          </n-button>
         </div>
       </div>
 
       <!-- 表格内容区 -->
       <div ref="exportDom" class="table-content">
+        <template v-if="monthlyGroupOnly">
+          <div v-if="loading1" class="loading-state">
+            <n-spin size="large">
+              <template #description>正在获取本俱乐部月赛分组 {{ monthlyGroupProgress }}</template>
+            </n-spin>
+          </div>
+          <template v-else-if="monthlyGroup">
+            <n-alert v-if="monthlyGroup.legionRankList.some(club => club.detailStatus.startsWith('详情查询失败'))" type="warning">
+              部分俱乐部详情查询失败，已保留榜单基础数据，可点击查询重试。
+            </n-alert>
+            <ClubWarrankV2 ref="monthlyGroupView" :monthly-group="monthlyGroup" />
+          </template>
+          <div v-else class="empty-state">
+            <n-empty :description="monthlyGroupError || '暂无本俱乐部月赛分组'" size="large" />
+          </div>
+        </template>
+        <template v-else>
         <!-- 加载状态 -->
         <div v-if="loading1" class="loading-state">
           <n-spin size="large">
@@ -251,10 +284,11 @@
             </template>
           </n-empty>
         </div>
+        </template>
       </div>
 
       <!-- 分页组件 -->
-      <div class="pagination-container" v-if="totalClubs > 0">
+      <div class="pagination-container" v-if="!monthlyGroupOnly && totalClubs > 0">
         <n-pagination
           v-model:page="currentPage"
           :page-count="Math.ceil(totalClubs / pageSize)"
@@ -726,7 +760,8 @@
 <script setup>
 import { getShowPet } from "@/utils/PetList";
 import PetBadge from "@/components/Common/PetBadge.vue";
-import { ref, computed, onMounted, reactive } from "vue";
+import { ref, computed, onMounted, onUnmounted, reactive, watch } from "vue";
+import ClubWarrankV2 from "./ClubWarrankV2.vue";
 import * as XLSX from "xlsx";
 import {
   useMessage,
@@ -748,10 +783,22 @@ import {
 import { allianceincludes } from "@/utils/clubWarrankUtils";
 import { HERO_DICT, HeroFillInfo, legacycolor } from "@/utils/HeroList";
 import { getEquipmentStats, isRankHoleCountReliable, formatHoleCount } from "@/utils/equipmentStats";
+import {
+  getMonthlyGroupConfig,
+  getCurrentMonthlyGroup,
+  getRankNumber,
+  getOpponentTeamIndex,
+  getOpponentTeamRanks,
+  opponentTeamSize,
+} from "@/utils/monthlyClubGroup";
 
 const ScoreShow = ref(1);
 
 const props = defineProps({
+  monthlyGroupOnly: {
+    type: Boolean,
+    default: false,
+  },
   visible: {
     type: Boolean,
     default: false,
@@ -763,6 +810,7 @@ const props = defineProps({
 });
 
 const exportDom = ref(null);
+const monthlyGroupView = ref(null);
 const emit = defineEmits(["update:visible"]);
 
 const message = useMessage();
@@ -785,6 +833,10 @@ const totalClubs = computed(() => fullRankList.value.length);
 const currentWarType = ref(null);
 const currentTargetDate = ref("");
 const queryDate = ref("");
+const monthlyGroup = ref(null);
+const monthlyGroupError = ref("");
+const monthlyGroupProgress = ref("");
+let monthlyRequestVersion = 0;
 
 // 新增联盟筛选功能
 const activeAlliance = ref("all");
@@ -1394,27 +1446,15 @@ const allianceNames = [
   "未知联盟",
 ];
 
-const opponentConfigs = {
-  18: { selectedCount: 720, label: "青铜" },
-  19: { selectedCount: 720, label: "青铜" },
-  20: { selectedCount: 400, label: "秘蓝" },
-  21: { selectedCount: 400, label: "秘蓝" },
-  22: { selectedCount: 120, label: "月宫" },
-  23: { selectedCount: 120, label: "月宫" },
-};
+const getOpponentConfig = () => getMonthlyGroupConfig(currentWarType.value);
 
-const opponentTeamSize = 20;
-
-const getOpponentConfig = () => opponentConfigs[currentWarType.value] || null;
-
-const getCurrentLegionId = async () => {
+const getCurrentLegionId = async (tokenId = tokenStore.selectedToken?.id, refresh = false) => {
   const roleLegionId = tokenStore.gameData?.roleInfo?.role?.legionId;
-  if (roleLegionId) return String(roleLegionId);
+  if (!refresh && roleLegionId) return String(roleLegionId);
 
   const cachedLegionId = tokenStore.gameData?.legionInfo?.info?.id;
-  if (cachedLegionId) return String(cachedLegionId);
+  if (!refresh && cachedLegionId) return String(cachedLegionId);
 
-  const tokenId = tokenStore.selectedToken?.id;
   if (!tokenId) return "";
 
   try {
@@ -1430,35 +1470,6 @@ const getCurrentLegionId = async () => {
     console.warn("获取当前俱乐部ID失败:", error);
     return "";
   }
-};
-
-const getRankNumber = (item, fallbackIndex = 0) =>
-  Number(item?.rank || fallbackIndex + 1);
-
-const getOpponentTeamIndex = (rank, config) => {
-  if (!config || rank < 1 || rank > config.selectedCount) return null;
-  const teamCount = config.selectedCount / opponentTeamSize;
-  const segmentSize = teamCount * 2;
-  const positionInSegment = ((rank - 1) % segmentSize) + 1;
-  return positionInSegment <= teamCount
-    ? positionInSegment
-    : segmentSize - positionInSegment + 1;
-};
-
-const getOpponentTeamRanks = (teamIndex, config) => {
-  if (!config || !teamIndex) return [];
-  const teamCount = config.selectedCount / opponentTeamSize;
-  const ranks = [];
-
-  for (let intervalIndex = 0; intervalIndex < opponentTeamSize; intervalIndex += 1) {
-    const isReverse = intervalIndex % 2 === 1;
-    const positionInInterval = isReverse
-      ? teamCount - teamIndex + 1
-      : teamIndex;
-    ranks.push(intervalIndex * teamCount + positionInInterval);
-  }
-
-  return ranks;
 };
 
 const createOpponentRows = async (clubs) => {
@@ -1730,18 +1741,57 @@ const handlePageChange = (page) => {
   loadPageData(page);
 };
 
+const loadMonthlyGroupData = async (tokenId, isCurrentRequest) => {
+  const currentLegionId = await getCurrentLegionId(tokenId, true);
+  if (!isCurrentRequest()) return;
+  const group = getCurrentMonthlyGroup(
+    fullRankList.value,
+    currentWarType.value,
+    currentLegionId,
+  );
+  const clubs = [];
+  const fetchedAt = new Date();
+
+  for (let index = 0; index < group.clubs.length; index += 1) {
+    if (!isCurrentRequest()) return;
+    const club = await fetchRankClubDetail(group.clubs[index], tokenId, isCurrentRequest);
+    if (!isCurrentRequest()) return;
+    clubs.push(club);
+    monthlyGroupProgress.value = `${index + 1}/${group.clubs.length}`;
+    if (index < group.clubs.length - 1) await sleep(exportDetailDelayMs);
+  }
+
+  monthlyGroup.value = {
+    ...group,
+    date: `20${queryDate.value.slice(0, 2)}-${queryDate.value.slice(2, 4)}-${queryDate.value.slice(4, 6)}`,
+    fetchedAt,
+    legionRankList: clubs.sort((a, b) => (a.rank || 0) - (b.rank || 0)),
+  };
+  monthlyGroupProgress.value = "";
+};
+
 // 查询战绩
 const fetchBattleRecords1 = async () => {
+  const requestVersion = ++monthlyRequestVersion;
+  const tokenId = tokenStore.selectedToken?.id;
+  const isCurrentRequest = () => requestVersion === monthlyRequestVersion && tokenStore.selectedToken?.id === tokenId;
+  if (props.monthlyGroupOnly) {
+    monthlyGroup.value = null;
+    monthlyGroupError.value = "";
+    monthlyGroupProgress.value = "";
+    currentWarType.value = null;
+    loading1.value = false;
+  }
   if (!tokenStore.selectedToken) {
+    if (props.monthlyGroupOnly) monthlyGroupError.value = "请先选择游戏角色";
     message.warning("请先选择游戏角色");
     return;
   }
 
-  const tokenId = tokenStore.selectedToken.id;
-
   // 检查WebSocket连接
   const wsStatus = tokenStore.getWebSocketStatus(tokenId);
   if (wsStatus !== "connected") {
+    if (props.monthlyGroupOnly) monthlyGroupError.value = "WebSocket未连接，连接后请重新查询";
     message.error("WebSocket未连接，无法查询战绩");
     return;
   }
@@ -1770,6 +1820,7 @@ const fetchBattleRecords1 = async () => {
       today.getMonth() === firstSatDate.getMonth();
 
     if (isCurrentMonthCycle && todayDate < targetDate) {
+      if (props.monthlyGroupOnly) monthlyGroupError.value = `当前日期在当月第一个周六(${firstSaturday})之前，不可查询`;
       message.warning(
         `当前日期在当月第一个周六(${firstSaturday})之前，不可查询`,
       );
@@ -1784,7 +1835,10 @@ const fetchBattleRecords1 = async () => {
       10000,
     );
 
+    if (!isCurrentRequest()) return;
+
     if (!warTypeResult || !warTypeResult.warType) {
+      if (props.monthlyGroupOnly) monthlyGroupError.value = "获取岛屿类型失败，请重新查询";
       message.error("获取岛屿类型失败");
       return;
     }
@@ -1795,11 +1849,15 @@ const fetchBattleRecords1 = async () => {
     const rankParams = getRankParams(warType);
 
     if (!rankParams) {
+      if (props.monthlyGroupOnly) monthlyGroupError.value = "月赛分组仅支持青铜、秘蓝、月宫";
       message.error("当前榜单只允许青铜、秘蓝、月宫、天宫查询");
       return;
     }
 
     currentTargetDate.value = rankParams.name;
+    const groupConfig = getMonthlyGroupConfig(warType);
+    if (props.monthlyGroupOnly && !groupConfig) throw new Error("月赛分组仅支持青铜、秘蓝、月宫");
+    const rankEnd = props.monthlyGroupOnly ? groupConfig.selectedCount : rankParams.endRank;
 
     // 3. Get Rank List
     queryDate.value = getRankQueryDate();
@@ -1807,12 +1865,12 @@ const fetchBattleRecords1 = async () => {
     const rankResults = [];
     for (
       let startRank = rankParams.startRank;
-      startRank <= rankParams.endRank;
+      startRank <= rankEnd;
       startRank += rankQueryBatchSize
     ) {
       const endRank = Math.min(
         startRank + rankQueryBatchSize - 1,
-        rankParams.endRank,
+        rankEnd,
       );
       const rankResult = await tokenStore.sendMessageWithPromise(
         tokenId,
@@ -1824,6 +1882,7 @@ const fetchBattleRecords1 = async () => {
         },
         20000,
       );
+      if (!isCurrentRequest()) return;
       const legionList = Array.isArray(rankResult?.legionList)
         ? rankResult.legionList
         : [];
@@ -1840,6 +1899,7 @@ const fetchBattleRecords1 = async () => {
     }
 
     if (rankResults.length === 0) {
+      if (props.monthlyGroupOnly) monthlyGroupError.value = "未查询到月赛排行榜数据，请重新查询";
       message.warning("未查询到榜单数据");
       battleRecords1.value = null;
       fullRankList.value = [];
@@ -1851,22 +1911,44 @@ const fetchBattleRecords1 = async () => {
     rankList.value = fullRankList.value;
     pageCache.value.clear(); // Clear cache on new search
 
-    // 4. Load First Page
     currentPage.value = 1;
-    await loadPageData(1);
-
-    message.success(`查询成功，共 ${fullRankList.value.length} 条数据`);
+    if (props.monthlyGroupOnly) {
+      await loadMonthlyGroupData(tokenId, isCurrentRequest);
+      if (!isCurrentRequest()) return;
+      message.success(`月赛分组查询成功，共 ${monthlyGroup.value.legionRankList.length} 家俱乐部`);
+    } else {
+      await loadPageData(1);
+      message.success(`查询成功，共 ${fullRankList.value.length} 条数据`);
+    }
   } catch (error) {
+    if (!isCurrentRequest()) return;
+    if (props.monthlyGroupOnly) monthlyGroupError.value = error?.message || "月赛分组查询失败，请重试";
     console.error("查询失败:", error);
     message.error(`查询失败: ${error.message}`);
     battleRecords1.value = null;
   } finally {
-    loading1.value = false;
+    if (isCurrentRequest()) loading1.value = false;
   }
 };
 // 刷新战绩
 const handleRefresh1 = () => {
   fetchBattleRecords1();
+};
+
+const handleMonthlyGroupImageExport = async () => {
+  if (!monthlyGroupView.value || loading1.value || exportLoading.value) return;
+
+  exportLoading.value = true;
+  try {
+    if (await monthlyGroupView.value.exportToImage()) {
+      message.success("图片导出成功");
+    }
+  } catch (error) {
+    console.error("月赛分组图片导出失败:", error);
+    message.error("导出图片失败，请重试");
+  } finally {
+    exportLoading.value = false;
+  }
 };
 
 const hcSort = async () => {
@@ -2030,7 +2112,7 @@ const createSummaryRows = (clubs) => {
   return rows;
 };
 
-const fetchClubDetailForExport = async (item) => {
+const fetchRankClubDetail = async (item, tokenId = tokenStore.selectedToken.id, isCurrentRequest = () => true) => {
   const cachedClub = Array.from(pageCache.value.values())
     .flat()
     .find((club) => String(club.id) === String(item.id));
@@ -2039,10 +2121,10 @@ const fetchClubDetailForExport = async (item) => {
     return cachedClub;
   }
 
-  const tokenId = tokenStore.selectedToken.id;
   let lastError = null;
 
   for (let attempt = 0; attempt <= exportDetailRetryCount; attempt += 1) {
+    if (!isCurrentRequest()) return null;
     try {
       const detail = await tokenStore.sendMessageWithPromise(
         tokenId,
@@ -2058,7 +2140,7 @@ const fetchClubDetailForExport = async (item) => {
     } catch (error) {
       lastError = error;
       console.error(
-        `导出时查询俱乐部${item.id}详情失败，第${attempt + 1}次:`,
+        `查询俱乐部${item.id}详情失败，第${attempt + 1}次:`,
         error,
       );
       if (attempt < exportDetailRetryCount) {
@@ -2079,7 +2161,7 @@ const fetchAllRankDetailsForExport = async () => {
   const results = [];
 
   for (let index = 0; index < items.length; index += 1) {
-    results.push(await fetchClubDetailForExport(items[index]));
+    results.push(await fetchRankClubDetail(items[index]));
     exportProgress.value = `${index + 1}/${items.length}`;
 
     if (index < items.length - 1) {
@@ -2151,6 +2233,14 @@ defineExpose({
 // Inline 模式：挂载后自动拉取
 onMounted(() => {
   fetchBattleRecords1();
+});
+
+watch(() => tokenStore.selectedToken?.id, () => {
+  if (props.monthlyGroupOnly) fetchBattleRecords1();
+});
+
+onUnmounted(() => {
+  monthlyRequestVersion += 1;
 });
 </script>
 

@@ -1,8 +1,10 @@
+import { isCampOpen, SHANGHAI_TIME_ZONE } from '../shared/campSchedule.js'
+
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
 const BUFFER_MS = 20 * MINUTE_MS
 const shanghaiClock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Shanghai',
+  timeZone: SHANGHAI_TIME_ZONE,
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
@@ -19,7 +21,9 @@ export const getCampPauseUntil = (config, now = new Date()) => {
   const campMs = (Number(match[1]) * 60 + Number(match[2])) * MINUTE_MS
   const difference = ((clockMs - campMs + DAY_MS / 2 + DAY_MS) % DAY_MS) - DAY_MS / 2
   if (difference < -BUFFER_MS || difference >= BUFFER_MS) return null
-  return new Date(now.getTime() + BUFFER_MS - difference)
+  const scheduledTime = now.getTime() - difference
+  if (!isCampOpen(new Date(scheduledTime))) return null
+  return new Date(scheduledTime + BUFFER_MS)
 }
 
 export class CampTaskGuard {

@@ -26,9 +26,8 @@
       <a-modal
         class="token-import-modal"
         v-model:visible="showImportForm"
-        width="40rem"
+        width="min(40rem, calc(100vw - 32px))"
         :footer="false"
-        :default-visible="!tokenStore.hasTokens"
       >
         <template #title>
           <h2>
@@ -88,7 +87,7 @@
               clearable
               size="small"
               placeholder="搜索账号、服务器或备注"
-              style="width: 220px"
+              class="token-search"
             />
             <n-button
               size="small"
@@ -104,7 +103,7 @@
               <n-radio-button value="card">卡片</n-radio-button>
             </n-radio-group>
             <n-divider vertical style="height: 24px"></n-divider>
-            <n-button-group size="small">
+            <n-button-group size="small" class="token-sort">
               <n-button
                 @click="toggleSort('name')"
                 :type="sortConfig.field === 'name' ? 'primary' : 'default'"
@@ -392,9 +391,9 @@
             @click="selectToken(token)"
             :class="{ active: selectedTokenId === token.id }"
           >
-            <n-space justify="space-between" align="center" :wrap="false" class="token-list-row">
+            <div class="token-list-row">
               <!-- Info -->
-              <n-space align="center" :size="6">
+              <n-space align="center" :size="6" class="token-list-info">
                 <n-button
                   size="small"
                   quaternary
@@ -501,7 +500,7 @@
               </n-space>
 
               <!-- Actions -->
-              <n-space>
+              <n-space class="token-list-actions">
                 <!-- 存储类型 -->
                 <n-tag
                   size="small"
@@ -585,7 +584,7 @@
                   </n-button>
                 </n-dropdown>
               </n-space>
-            </n-space>
+            </div>
           </n-card>
         </div>
         <n-empty
@@ -1727,8 +1726,13 @@ const handleBulkAction = (key) => {
   }
 };
 
-const exportTokens = () => {
+const exportTokens = async () => {
   try {
+    for (const token of tokenStore.gameTokens) {
+      if (token.token || token.binId == null) continue;
+      const result = await tokenStore.refreshTokenFromSavedBin(token.id);
+      if (!result.success) throw new Error(`${token.name}：${result.reason}`);
+    }
     const data = tokenStore.exportTokens();
     const dataStr = JSON.stringify(data, null, 2);
     const dataBlob = new Blob([dataStr], { type: "application/json" });
@@ -1740,7 +1744,7 @@ const exportTokens = () => {
 
     message.success("Token数据已导出");
   } catch (error) {
-    message.error("导出失败");
+    message.error(error.message || "导出失败");
   }
 };
 
@@ -1981,8 +1985,13 @@ const openGame = async () => {
     message.warning("请先选择一个Token");
     return;
   }
-  // 从 IndexedDB 获取 BIN 数据，同步到 localStorage
-  const binData = await getArrayBuffer(token.id);
+  let binData;
+  try {
+    binData = await tokenStore.getTokenBinBuffer(token);
+  } catch (error) {
+    message.error(error.message || "读取 BIN 失败");
+    return;
+  }
   if (!binData) {
     message.error("未找到该Token的BIN数据");
     return;
@@ -2123,6 +2132,9 @@ onMounted(async () => {
 
   // 监听限流等待事件
   $emit.on("token:refresh:waiting", handleRateLimitWaiting);
+
+  const restored = await tokenStore.restoreTokensFromRemoteBins();
+  if (restored.error) message.error("加载服务器账号失败，请刷新后重试");
 
   // 处理URL参数
   await handleUrlParams();
@@ -2503,18 +2515,20 @@ onUnmounted(() => {
 }
 
 .token-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
-@media (max-width: 900px) {
-  .token-list-row {
-    align-items: flex-start;
-  }
+.token-list-info {
+  min-width: 0;
+}
 
-  .token-list-row > :first-child {
-    min-width: 0;
-    overflow: hidden;
-  }
+.token-search {
+  width: 220px;
+  max-width: 100%;
 }
 
 .card-header {
@@ -2801,8 +2815,18 @@ onUnmounted(() => {
     padding: 0 var(--spacing-md);
   }
 
+  .tokens-section {
+    max-height: none;
+  }
+
+  .tokens-grid,
+  .tokens-list {
+    overflow: visible;
+    padding-right: 0;
+  }
+
   .tokens-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .optional-fields {
@@ -2813,6 +2837,29 @@ onUnmounted(() => {
     flex-direction: column;
     gap: var(--spacing-md);
     align-items: stretch;
+  }
+
+  .section-header .section-filters {
+    flex-basis: auto;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--spacing-xs);
+  }
+
+  .token-sort {
+    flex-wrap: wrap;
+  }
+
+  .token-list-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .token-list-actions {
+    margin-top: 4px;
   }
 
   .token-timestamps {

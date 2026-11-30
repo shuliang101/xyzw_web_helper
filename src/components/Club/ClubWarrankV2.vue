@@ -2,7 +2,7 @@
   <div class="club-warrank-container">
     <div class="club-warrank-card">
       <!-- 头部信息区 -->
-      <div class="header-section">
+      <div v-if="!monthlyGroup" class="header-section">
         <div class="header-left">
           <img
             src="/icons/moonPalace.png"
@@ -10,8 +10,11 @@
             class="header-icon"
           />
           <div class="header-title">
-            <h2>盐场匹配信息详情</h2>
-            <p>俱乐部盐场匹配详情</p>
+            <h2>{{ monthlyGroup ? "本俱乐部月赛分组" : "盐场匹配信息详情" }}</h2>
+            <p v-if="monthlyGroup">
+              {{ monthlyGroup.config.label }}月赛第 {{ monthlyGroup.teamIndex }} 组 · 当前排名 {{ monthlyGroup.currentRank }}
+            </p>
+            <p v-else>俱乐部盐场匹配详情</p>
           </div>
         </div>
 
@@ -55,7 +58,7 @@
       </div>
 
       <!-- 功能操作区 -->
-      <div class="function-section">
+      <div v-if="!monthlyGroup" class="function-section">
         <div class="function-left">
           <div class="export-options">
             <n-checkbox-group
@@ -767,6 +770,10 @@ import { HERO_DICT, HeroFillInfo, legacycolor, getLineupType, LINEUP_RULES } fro
 const ScoreShow = ref(1);
 
 const props = defineProps({
+  monthlyGroup: {
+    type: Object,
+    default: null,
+  },
   visible: {
     type: Boolean,
     default: false,
@@ -1828,6 +1835,9 @@ const saltAverageRedQuench = computed(() => {
 });
 
 const saltAnnouncementText = computed(() => {
+  if (props.monthlyGroup) {
+    return `${props.monthlyGroup.date} ${props.monthlyGroup.config.label}月赛第 ${props.monthlyGroup.teamIndex} 组 平均红淬：${saltAverageRedQuench.value}红`;
+  }
   const dateText = formatTimestamp1(inputDate1.value).replace(/\//g, "-");
   return `${dateText} 盐场分组 平均红淬：${saltAverageRedQuench.value}红`;
 });
@@ -1973,6 +1983,7 @@ const clearSaltTableState = () => {
 
 // 查询战绩
 const fetchBattleRecords1 = async (requestTokenId = selectedTokenId.value) => {
+  if (props.monthlyGroup) return;
   if (!inputDate1.value) {
     inputDate1.value = getLastSaturday();
   }
@@ -2505,15 +2516,18 @@ const exportToImage = async () => {
   // 校验：确保DOM已正确绑�?
   if (!exportDom.value) {
     alert("未找到要导出的DOM元素");
-    return;
+    return false;
   }
 
+  const exportElement = exportDom.value;
+  const monthlyGroup = props.monthlyGroup;
+
   // 获取 table-container
-  const tableContainer = exportDom.value.querySelector(".table-container");
+  const tableContainer = exportElement.querySelector(".table-container");
   const expandNodes = [
-    exportDom.value,
+    exportElement,
     tableContainer,
-    ...exportDom.value.querySelectorAll(
+    ...exportElement.querySelectorAll(
       ".n-data-table, .n-data-table-wrapper, .n-data-table-base-table, .n-data-table-base-table-body, .n-data-table-table-wrapper",
     ),
   ].filter(Boolean);
@@ -2532,7 +2546,7 @@ const exportToImage = async () => {
   }));
 
   try {
-    exportDom.value.classList.add("salt-image-exporting");
+    exportElement.classList.add("salt-image-exporting");
 
     const exportWidth = 1380;
 
@@ -2548,16 +2562,16 @@ const exportToImage = async () => {
       node.scrollLeft = 0;
     });
 
-    exportDom.value.style.width = `${exportWidth}px`;
-    exportDom.value.style.minWidth = `${exportWidth}px`;
+    exportElement.style.width = `${exportWidth}px`;
+    exportElement.style.minWidth = `${exportWidth}px`;
 
     // 等待DOM更新
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    const exportRootRect = exportDom.value.getBoundingClientRect();
+    const exportRootRect = exportElement.getBoundingClientRect();
     const exportContentNodes = [
-      exportDom.value.querySelector(".announcement-section"),
-      exportDom.value.querySelector(".alliance-tabs-section"),
+      exportElement.querySelector(".announcement-section"),
+      exportElement.querySelector(".alliance-tabs-section"),
       tableContainer,
     ].filter(Boolean);
     const contentBottom = exportContentNodes.reduce((bottom, node) => {
@@ -2567,7 +2581,7 @@ const exportToImage = async () => {
     const exportHeight = Math.ceil(contentBottom + 2);
 
     // 5. 用html2canvas渲染DOM为Canvas
-    const canvas = await html2canvas(exportDom.value, {
+    const canvas = await html2canvas(exportElement, {
       scale: 2, // 放大2倍，解决图片模糊问题
       useCORS: true, // 允许跨域图片（若DOM内有远程图片，需开启）
       backgroundColor: "#ffffff", // 避免透明背景（默认透明�?
@@ -2580,15 +2594,18 @@ const exportToImage = async () => {
     });
 
     // 6. Canvas转图片链接并下载
-    const filename =
-      queryDate.value.replace("/", "年").replace("/", "月") +
-      "日盐场匹配信息.png";
+    const filename = monthlyGroup
+      ? `${monthlyGroup.date}_${monthlyGroup.config.label}月赛第${monthlyGroup.teamIndex}组.png`
+      : queryDate.value.replace("/", "年").replace("/", "月") +
+        "日盐场匹配信息.png";
     downloadCanvasAsImage(canvas, filename);
+    return true;
   } catch (err) {
     console.error("DOM转图片失败：", err);
     alert("导出图片失败，请重试");
+    return false;
   } finally {
-    exportDom.value.classList.remove("salt-image-exporting");
+    exportElement.classList.remove("salt-image-exporting");
     originalNodeState.forEach(
       ({
         node,
@@ -2643,15 +2660,26 @@ const handleClose = () => {
 // 暴露方法给父组件
 defineExpose({
   fetchBattleRecords1,
+  exportToImage,
 });
 
 // Inline 模式：挂载后自动拉取
 onMounted(() => {
+  if (props.monthlyGroup) return;
   fetchCurrentClubInfo();
   fetchBattleRecords1();
 });
 
+watch(() => props.monthlyGroup, (group) => {
+  if (!group) return;
+  clearSaltTableState();
+  currentClubInfo.value = { info: { id: group.currentLegionId } };
+  battleRecords1.value = group;
+  saltFetchStartTime.value = group.fetchedAt;
+}, { immediate: true });
+
 watch(selectedTokenId, (newTokenId, oldTokenId) => {
+  if (props.monthlyGroup) return;
   if (!newTokenId || newTokenId === oldTokenId) return;
 
   currentClubInfo.value = null;

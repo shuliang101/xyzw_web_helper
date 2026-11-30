@@ -197,8 +197,10 @@ export function getFirstSaturdayOfMonth() {
 function getFourthSundayOfMonth(year, month) {
   const firstDay = new Date(year, month, 1);
   const dayOfWeek = firstDay.getDay();
-  const firstSundayDate = 1 + ((7 - dayOfWeek) % 7);
-  return new Date(year, month, firstSundayDate + 21);
+  // 月赛在第四个比赛周末的周日：月初单独的周日不算一个比赛周末。
+  // 例如 2026 年 11 月为 29 日，2026 年 2 月为 3 月 1 日。
+  const firstSaturdayDate = 1 + ((6 - dayOfWeek + 7) % 7);
+  return new Date(year, month, firstSaturdayDate + 22);
 }
 
 function getActiveRankCycleMonth() {
@@ -228,17 +230,11 @@ function getActiveRankCycleMonth() {
 }
 
 /**
- * 获取榜单查询日期 (通常是当月第四周的周日)
- * 特殊规则: 2026年2月返回 "260301"
+ * 获取榜单查询日期（当月第四个周六的次日，可能跨月）
  * @returns {string} YYMMDD
  */
 export function getRankQueryDate() {
   const { year, month } = getActiveRankCycleMonth();
-
-  // Special case for Feb 2026
-  if (year === 2026 && month === 1) {
-    return "260301";
-  }
 
   const targetDate = getFourthSundayOfMonth(year, month);
 

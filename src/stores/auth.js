@@ -54,7 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
       const tokenStore = useTokenStore()
       if (payload?.user?.role === 'admin') {
         tokenStore.clearAllTokens()
-      } else if (!tokenStore.hasTokens) {
+      } else {
         await tokenStore.restoreTokensFromRemoteBins()
       }
       return { success: true }
@@ -130,7 +130,7 @@ export const useAuthStore = defineStore('auth', () => {
       const tokenStore = useTokenStore()
       if (user.value?.role === 'admin') {
         tokenStore.clearAllTokens()
-      } else if (!tokenStore.hasTokens) {
+      } else {
         await tokenStore.restoreTokensFromRemoteBins()
       }
     }

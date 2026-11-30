@@ -1,4 +1,12 @@
 import cron from "node-cron";
+import {
+  CAMP_CLOSE_HOUR,
+  CAMP_MATCH_DAYS,
+  CAMP_OPEN_HOUR,
+  CAMP_OPENING_TEXT,
+  SHANGHAI_TIME_ZONE,
+  isCampOpen,
+} from "../shared/campSchedule.js";
 import { getDueClubCampMembers, runClubCamp } from "./clubCampService.js";
 class ClubCampScheduler {
   constructor() {
@@ -14,8 +22,9 @@ class ClubCampScheduler {
   }
   reload() {
     this.stop();
-    this.job = cron.schedule("* * * * *", () => this.runDue(), {
-      timezone: "Asia/Shanghai",
+    const schedule = `* ${CAMP_OPEN_HOUR}-${CAMP_CLOSE_HOUR - 1} * * ${CAMP_MATCH_DAYS.join(",")}`;
+    this.job = cron.schedule(schedule, () => this.runDue(), {
+      timezone: SHANGHAI_TIME_ZONE,
     });
   }
   async runDue() {
@@ -34,6 +43,9 @@ class ClubCampScheduler {
   }
   async runNow(roleIds) {
     if (this.running) return { skipped: true };
+    if (!isCampOpen(new Date())) {
+      throw Object.assign(new Error(`营地开放时间为${CAMP_OPENING_TEXT}，22:00 关闭`), { status: 400 });
+    }
     this.running = true;
     try {
       return await runClubCamp({ roleIds, runType: "camp_manual" });

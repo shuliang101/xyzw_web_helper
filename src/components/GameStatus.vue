@@ -352,6 +352,13 @@
           >
             伟大航路积分榜
           </button>
+          <button
+            class="mobile-sub-tab"
+            :class="{ active: rankSubTab === 'monthlyClubGroup' }"
+            @click="selectSubTab('rank', 'monthlyClubGroup', $event)"
+          >
+            月赛分组
+          </button>
         </div>
       </div>
 
@@ -376,6 +383,9 @@
         v-if="rankSubTab === 'greatRouteRank'"
       >
         <GreatRouteRankList />
+      </div>
+      <div class="warrank-full-container" v-if="rankSubTab === 'monthlyClubGroup'">
+        <GreatRouteRankList monthly-group-only />
       </div>
     </div>
     <!-- 切磋（提取组件） -->

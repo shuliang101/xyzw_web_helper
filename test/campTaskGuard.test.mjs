@@ -8,19 +8,24 @@ import { ServerDailyTaskRunner } from '../server/services/taskExecutorService.js
 const at = (value) => new Date(value)
 const campConfig = { enabled: true, campTime: '12:00' }
 
-test('camp buffer uses Shanghai time with exact boundaries and crosses midnight', () => {
+test('camp buffer uses Shanghai time and applies only to valid camp start times', () => {
   const cases = [
     ['12:00', '2026-10-21T03:39:59.999Z', null],
     ['12:00', '2026-10-21T03:40:00Z', '2026-10-21T04:20:00.000Z'],
     ['12:00', '2026-10-21T04:00:00Z', '2026-10-21T04:20:00.000Z'],
     ['12:00', '2026-10-21T04:19:59.999Z', '2026-10-21T04:20:00.000Z'],
     ['12:00', '2026-10-21T04:20:00Z', null],
-    ['00:10', '2026-10-20T15:49:59.999Z', null],
-    ['00:10', '2026-10-20T15:50:00Z', '2026-10-20T16:30:00.000Z'],
-    ['00:10', '2026-10-20T16:29:59Z', '2026-10-20T16:30:00.000Z'],
-    ['00:10', '2026-10-20T16:30:00Z', null],
-    ['23:50', '2026-12-31T16:00:00Z', '2026-12-31T16:10:00.000Z'],
-    ['23:50', '2026-12-31T16:10:00Z', null],
+    ['10:00', '2026-11-24T01:39:59.999Z', null],
+    ['10:00', '2026-11-24T01:40:00Z', '2026-11-24T02:20:00.000Z'],
+    ['10:00', '2026-11-24T02:00:00Z', '2026-11-24T02:20:00.000Z'],
+    ['10:00', '2026-11-24T02:19:59.999Z', '2026-11-24T02:20:00.000Z'],
+    ['10:00', '2026-11-24T02:20:00Z', null],
+    ['21:59', '2026-11-26T13:40:00Z', '2026-11-26T14:19:00.000Z'],
+    ['21:59', '2026-11-26T14:19:00Z', null],
+    ['22:00', '2026-11-26T13:40:00Z', null],
+    ['10:00', '2026-11-23T02:00:00Z', null],
+    ['10:00', '2026-11-24T13:40:00Z', null],
+    ['10:00', '2026-11-27T01:40:00Z', null],
   ]
   for (const [campTime, now, expected] of cases) {
     assert.equal(getCampPauseUntil({ enabled: true, campTime }, at(now))?.toISOString() ?? null, expected)

@@ -66,14 +66,14 @@
         <n-form-item label="启用自动营地"
           ><n-switch v-model:value="config.enabled"
         /></n-form-item>
-        <n-form-item label="每日执行时间（北京时间）"
+        <n-form-item label="执行时间（北京时间）"
           ><n-input
             v-model:value="config.campTime"
-            placeholder="HH:mm"
+            placeholder="10:00～21:59"
             style="width: 140px"
         /></n-form-item>
         <n-alert type="info" style="margin-bottom: 16px">
-          营地每分钟检查一次。启用自动营地后，普通后端定时任务会避开营地时间前后 20 分钟，窗口结束后自动续跑；营地仍在执行时继续等待。
+          营地在北京时间周二至周四每天 10:00 开放，22:00 关闭。自动营地按设定时间执行，普通后端定时任务会避开每次自动营地前后 20 分钟，营地仍在执行时继续等待。
         </n-alert>
         <n-form-item label="每日挑战次数上限"
           ><n-input-number
@@ -100,9 +100,6 @@
           />
           <span style="margin-left: 12px">0～20 次，0 为不重试；成功挑战后重新计数</span>
         </n-form-item>
-        <n-form-item label="领取任务奖励"
-          ><n-switch v-model:value="config.claimTasks"
-        /></n-form-item>
         <n-button type="primary" :loading="saving" @click="saveConfig"
           >保存配置</n-button
         >
@@ -136,11 +133,16 @@
     </n-card>
 
     <n-card title="最近执行日志" class="panel-card">
+      <template #header-extra>
+        <n-button size="small" :loading="logsLoading" @click="refreshLogs">刷新日志</n-button>
+      </template>
+      <n-input v-model:value="logSearch" clearable placeholder="搜索玩家、角色 ID、命令、错误码或批次；最近 1000 条，可展开查看详情" style="margin-bottom: 12px" />
       <n-data-table
         :columns="logColumns"
-        :data="logs"
-        :loading="loading"
-        :pagination="{ pageSize: 10 }"
+        :data="filteredLogs"
+        :row-key="(row) => row.id"
+        :loading="loading || logsLoading"
+        :pagination="{ pageSize: 20 }"
       />
     </n-card>
   </div>
@@ -163,6 +165,12 @@ const memberSaving = ref(new Set());
 const masterBinInput = ref(null);
 const members = ref([]);
 const logs = ref([]);
+const logsLoading = ref(false);
+const logSearch = ref("");
+const filteredLogs = computed(() => {
+  const search = logSearch.value.trim().toLowerCase();
+  return search ? logs.value.filter((row) => `${row.id} ${row.message} ${row.status} ${row.runType} ${JSON.stringify(row.detail || {})}`.toLowerCase().includes(search)) : logs.value;
+});
 const clubInfo = reactive({ clubName: "", leaderName: "" });
 const config = reactive({
   enabled: false,
@@ -172,7 +180,6 @@ const config = reactive({
   attackDelayMs: 800,
   maxDataRefreshRetries: 3,
   attackPet: false,
-  claimTasks: true,
 });
 const boundMemberCount = computed(
   () => members.value.filter((item) => item.boundBinName).length,
@@ -247,6 +254,11 @@ const memberColumns = [
 ];
 const logColumns = [
   {
+    type: "expand",
+    expandable: (row) => Boolean(row.detail),
+    renderExpand: (row) => h("pre", { style: "margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px" }, JSON.stringify(row.detail, null, 2)),
+  },
+  {
     title: "时间",
     key: "createdAt",
     render: (row) => {
@@ -260,9 +272,22 @@ const logColumns = [
     },
   },
   { title: "类型", key: "runType" },
+  { title: "玩家", key: "player", render: (row) => row.detail?.name || "-" },
+  { title: "批次", key: "runId", render: (row) => row.detail?.runId || (row.detail?.stage === "run" ? row.id : "-") },
   { title: "状态", key: "status" },
   { title: "消息", key: "message" },
 ];
+
+async function refreshLogs() {
+  logsLoading.value = true;
+  try {
+    logs.value = await api.clubCamp.listLogs(1000) || [];
+  } catch (error) {
+    message.error(error.message || "日志加载失败");
+  } finally {
+    logsLoading.value = false;
+  }
+}
 
 async function loadAll() {
   loading.value = true;
@@ -271,7 +296,7 @@ async function loadAll() {
       api.clubCamp.getConfig(),
       api.clubCamp.getClubInfo(),
       api.clubCamp.listMembers(),
-      api.clubCamp.listLogs(50),
+      api.clubCamp.listLogs(1000),
     ]);
     Object.assign(config, campConfig);
     Object.assign(clubInfo, info || {});
@@ -349,10 +374,11 @@ async function runNow() {
       message.info("已有营地任务正在执行");
       return;
     }
-    if (result?.skippedMembers) {
-      message.warning(`${result.skippedMembers} 名玩家 BIN 登录失败，已跳过`);
+    if (result?.failedMembers) {
+      message.warning(`执行结束，共攻击 ${result?.attacks || 0} 次，${result.failedMembers} 名玩家执行异常（其中 BIN 登录失败 ${result.skippedMembers || 0} 人），请查看执行日志`);
+    } else {
+      message.success(`执行完成，共攻击 ${result?.attacks || 0} 次`);
     }
-    message.success(`执行完成，共攻击 ${result?.attacks || 0} 次`);
     await loadAll();
   } catch (error) {
     message.error(error.message || "执行营地失败");
