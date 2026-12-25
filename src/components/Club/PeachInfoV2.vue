@@ -713,7 +713,7 @@ const fightResult = reactive({
 // 切磋历史记录
 const fightHistory = ref([]);
 
-// 一键挑战：每行的模拟结果  key=roleId, value={winRate, fullWinRate, status:'pending'|'fighting'|'done'}
+// 一键挑战：按角色 ID 保存模拟进度与战绩
 const battleSimResults = ref({});
 // 一键挑战是否正在运行
 const batchDuelRunning = ref(false);
@@ -1157,6 +1157,7 @@ const handleDuel = async () => {
 };
 
 // 一键挑战：串行对每个对手切磋5次，结果写入 battleSimResults
+const ROUNDS = 5;
 const handleBatchDuel = async () => {
   if (!opponentMembers.value.length) {
     message.warning("请先加载对手列表");
@@ -1180,7 +1181,6 @@ const handleBatchDuel = async () => {
   });
   battleSimResults.value = init;
 
-  const ROUNDS = 5;
   const RATE_LIMIT_CODE = 400340;
   // 第二轮补跑前的冷却时间，让服务端限频窗口过去
   const RETRY_SWEEP_DELAY = 15000;
@@ -1232,76 +1232,57 @@ const handleBatchDuel = async () => {
     }
   };
 
-  // 跑完一个人的 ROUNDS 局，写回结果。返回 true 表示成功，false 表示超时异常
+  // 单个对手的异常只影响本行，交给第二轮补跑。
   const runMember = async (roleId) => {
-    battleSimResults.value = {
-      ...battleSimResults.value,
-      [roleId]: { status: "fighting", winRate: null, fullWinRate: null },
-    };
-
+    battleSimResults.value[roleId] = { status: "fighting", completed: 0 };
+    const sim = battleSimResults.value[roleId];
     let wins = 0;
     let fullWins = 0;
-    let timeout = false;
 
-    for (let i = 0; i < ROUNDS; i++) {
-      const result = await doOneFight(roleId);
-
-      if (result === null) {
-        // 重试后仍失败 → 标记超时异常并跳出本人剩余局数
-        timeout = true;
-        break;
-      }
-
-      if (result && result.battleData) {
-        const isWin = result.battleData.result?.isWin || false;
-        let ourDie = 0;
-        if (result.battleData.result?.sponsor?.teamInfo) {
-          result.battleData.result.sponsor.teamInfo.forEach((item) => {
-            if (item.hp == 0) ourDie++;
-          });
+    try {
+      for (let i = 0; i < ROUNDS; i++) {
+        const result = await doOneFight(roleId);
+        const battle = (result?.battleData ?? result?.body?.battleData)?.result;
+        if (battle?.isWin == null) {
+          sim.status = result == null ? "timeout" : "invalid";
+          return false;
         }
-        if (isWin) {
+
+        if (battle.isWin) {
           wins++;
-          if (ourDie === 0) fullWins++;
+          // 队伍可能按站位索引，空位不参与掉将统计。
+          const heroes = Object.values(battle.sponsor?.teamInfo ?? {}).filter(Boolean);
+          if (heroes.length && heroes.every((hero) => Number(hero.hp) > 0)) {
+            fullWins++;
+          }
+        }
+        sim.completed = i + 1;
+        if (sim.completed < ROUNDS) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
         }
       }
-
-      if (i < ROUNDS - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-    }
-
-    if (timeout) {
-      battleSimResults.value = {
-        ...battleSimResults.value,
-        [roleId]: { status: "timeout", winRate: null, fullWinRate: null },
-      };
+    } catch (error) {
+      console.warn("[一键切磋] 战绩处理失败", roleId, error);
+      sim.status = "invalid";
       return false;
     }
 
-    const winRate = Math.round((wins / ROUNDS) * 100);
-    const fullWinRate = Math.round((fullWins / ROUNDS) * 100);
-    battleSimResults.value = {
-      ...battleSimResults.value,
-      [roleId]: { status: "done", winRate, fullWinRate },
-    };
+    sim.winRate = Math.round((wins / ROUNDS) * 100);
+    sim.fullWinRate = Math.round((fullWins / ROUNDS) * 100);
+    sim.status = "done";
     return true;
   };
 
   try {
+    const retryIds = [];
     // 第一轮：按顺序跑全部成员
     for (const member of opponentMembers.value) {
-      await runMember(member.id);
+      if (!(await runMember(member.id))) retryIds.push(member.id);
       await new Promise((resolve) => setTimeout(resolve, 400));
     }
 
-    // 第二轮：补跑第一轮里超时异常的成员
-    const retryIds = opponentMembers.value
-      .map((m) => m.id)
-      .filter((id) => battleSimResults.value[id]?.status === "timeout");
-
     if (retryIds.length) {
-      message.info(`补跑 ${retryIds.length} 个超时异常账号…`);
+      message.info(`补跑 ${retryIds.length} 个异常账号…`);
       // 先缓一下，让服务端限频窗口过去
       await new Promise((resolve) => setTimeout(resolve, RETRY_SWEEP_DELAY));
 
@@ -1315,6 +1296,7 @@ const handleBatchDuel = async () => {
       const stillFailed = retryIds.length - recovered;
       if (stillFailed > 0) {
         message.warning(`补跑完成：成功 ${recovered} 个，仍异常 ${stillFailed} 个`);
+        return;
       } else {
         message.success(`补跑完成：${recovered} 个账号全部补齐`);
       }
@@ -1544,7 +1526,8 @@ const columns = [
       const sim = battleSimResults.value[row.id];
       if (!sim) return h("span", { style: { color: "#ccc", fontSize: "12px" } }, "—");
       if (sim.status === "pending") return h("span", { style: { color: "#aaa", fontSize: "12px" } }, "等待中");
-      if (sim.status === "fighting") return h("span", { style: { color: "#1890ff", fontSize: "12px" } }, "战斗中…");
+      if (sim.status === "fighting") return h("span", { style: { color: "#1890ff", fontSize: "12px" } }, `战斗中 ${sim.completed}/${ROUNDS}`);
+      if (sim.status === "invalid") return h("span", { class: "sim-timeout" }, "战绩数据异常");
       if (sim.status === "timeout") return h("span", { class: "sim-timeout" }, "超时异常");
       // done
       if (sim.winRate === 0) {

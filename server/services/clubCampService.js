@@ -23,6 +23,8 @@ const CAMP_MEMBER_BIN_DIR = path.join(config.clubCampDataDir, "member-bin");
 fs.mkdirSync(CAMP_MEMBER_BIN_DIR, { recursive: true });
 const CAMP_MASTER_BIN_DIR = config.clubCampMasterBinDir;
 const MAX_DAILY_CAMP_WINS = 5;
+// 每排 5 个据点，第 1、3、5 排正中为统帅。
+const COMMANDER_NODES = new Set([3, 13, 23]);
 const DEFAULT_CAMP_DATA_REFRESH_RETRIES = 3;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const LINEUP_NAMES = new Set([...LINEUP_RULES.map((rule) => rule.name), "其他"]);
@@ -480,7 +482,7 @@ const runMember = async (row, cfg, now, state) => {
     state.log("skipped", "玩家已停用，跳过本次执行", { stage: "member" });
     return entry;
   }
-  state.log("info", `开始执行：${row.camp_role_type === "main" ? "母猪玩家（烈狱）" : "普通玩家（普通、困难）"}，出战阵容 ${normalizeFormation(row.camp_formation)}，禁止阵容：${entry.forbiddenLineups.join("、") || "无"}${entry.queueReturns ? `，第 ${entry.queueReturns} 次重新排队` : ""}`, { stage: "member", formation: normalizeFormation(row.camp_formation), forbiddenLineups: entry.forbiddenLineups, queueReturns: entry.queueReturns });
+  state.log("info", `开始执行：${row.camp_role_type === "main" ? "母猪玩家（烈狱）" : "普通玩家（普通、困难，跳过困难统帅）"}，出战阵容 ${normalizeFormation(row.camp_formation)}，禁止阵容：${entry.forbiddenLineups.join("、") || "无"}${entry.queueReturns ? `，第 ${entry.queueReturns} 次重新排队` : ""}`, { stage: "member", formation: normalizeFormation(row.camp_formation), forbiddenLineups: entry.forbiddenLineups, queueReturns: entry.queueReturns });
   await withClient(row.bound_bin_path, async (rawClient) => {
     // 单个游戏会话串行发送，避免准备/阵容扫描的并发命令共用旧 ack。
     let commandQueue = Promise.resolve();
@@ -563,6 +565,7 @@ const runMember = async (row, cfg, now, state) => {
     let wins = Math.max(entry.todayWins, Number(fresh?.siege?.attackMap?.[dayKey]?.aSuccessCnt || 0));
     entry.todayAttacks = attacks;
     entry.todayWins = wins;
+    state.hasDailyStats = true;
     const maxAttacks = Math.max(
       1,
       Math.min(10, Number(cfg.maxDailyAttacks || 10)),
@@ -614,7 +617,7 @@ const runMember = async (row, cfg, now, state) => {
           const cnt = Number(defender?.challengeCnt || 0);
           const allowed = row.camp_role_type === "main"
             ? cnt === 4
-            : cnt >= 0 && cnt <= 3;
+            : cnt >= 0 && cnt <= 3 && !(cnt === 3 && COMMANDER_NODES.has(Number(nodeId)));
           if (!defender?.defeated && allowed)
             targets.push({
               ...defender,
@@ -765,8 +768,23 @@ const runMember = async (row, cfg, now, state) => {
       }
     }
   }, state.log);
-  state.log(entry.errors.length ? "partial" : "info", `${entry.deferred ? "本次暂缓" : "玩家执行结束"}：本轮挑战 ${entry.attacks} 次（${entry.wins} 胜 ${entry.losses} 负），今日挑战 ${entry.todayAttacks} 次、胜利 ${entry.todayWins} 次，异常 ${entry.errors.length} 项，耗时 ${Date.now() - startedAt}ms`, { stage: "member", attacks: entry.attacks, wins: entry.wins, losses: entry.losses, skippedReason: entry.skippedReason, elapsedMs: Date.now() - startedAt });
+  state.elapsedMs = Date.now() - startedAt;
+  if (entry.deferred) state.log("waiting", `本次暂缓，今日胜利 ${entry.todayWins}/${MAX_DAILY_CAMP_WINS} 次`, { stage: "member", elapsedMs: state.elapsedMs });
   return entry;
+};
+
+const finishMember = (state, status) => {
+  const { entry, runType, log, elapsedMs } = state;
+  if (runType === "camp_auto" && state.hasDailyStats && entry.todayWins < MAX_DAILY_CAMP_WINS) {
+    const error = `自动挑战今日胜利不足 ${MAX_DAILY_CAMP_WINS} 次（${entry.todayWins}/${MAX_DAILY_CAMP_WINS}）`;
+    entry.errors.push(error);
+    log("partial", error, { stage: "win_check", maxDailyWins: MAX_DAILY_CAMP_WINS, skippedReason: entry.skippedReason });
+  }
+  const result = entry.errors.length ? "partial" : status;
+  if (elapsedMs != null) {
+    log(result === "success" ? "info" : result, `玩家执行结束：本轮挑战 ${entry.attacks} 次（${entry.wins} 胜 ${entry.losses} 负），今日挑战 ${entry.todayAttacks} 次、胜利 ${entry.todayWins} 次，异常 ${entry.errors.length} 项，耗时 ${elapsedMs}ms`, { stage: "member", attacks: entry.attacks, wins: entry.wins, losses: entry.losses, skippedReason: entry.skippedReason, elapsedMs });
+  }
+  writeMemberState(entry.roleId, result);
 };
 
 export const runClubCamp = async ({
@@ -822,11 +840,13 @@ export const runClubCamp = async ({
           item.deferred = false;
           if (item.skippedReason === "no allowed lineup") {
             state.log("skipped", "没有未被禁止的烈狱目标，且无普通玩家等待，结束本轮挑战");
-            writeMemberState(current.role_id, "skipped");
+            finishMember(state, "skipped");
             continue;
           }
           state.log("skipped", "暂无烈狱目标，队列仅剩母猪玩家，停止本轮排队");
-          writeMemberState(current.role_id, "skipped");
+          finishMember(state, "skipped");
+          // 自动执行需逐人读取当天胜场，不能把尚未登录的成员按零胜结算。
+          if (runType === "camp_auto") continue;
           for (const id of queue) {
             const member = readQueuedMember(id);
             if (!member || member.is_active !== 1 || member.camp_enabled === 0 || member.camp_role_type !== "main") continue;
@@ -834,12 +854,12 @@ export const runClubCamp = async ({
             pending.entry.deferred = false;
             pending.entry.skippedReason = "no hell target";
             pending.log("skipped", "暂无烈狱目标，队列仅剩母猪玩家，结束本轮挑战");
-            writeMemberState(member.role_id, "skipped");
+            finishMember(pending, "skipped");
           }
           queue.length = 0;
         }
       } else if (item.skippedReason !== "camp disabled") {
-        writeMemberState(current.role_id, item.errors.length ? "partial" : item.skippedReason === "no allowed lineup" ? "skipped" : "success");
+        finishMember(state, item.skippedReason === "no allowed lineup" ? "skipped" : "success");
       }
     } catch (e) {
       const loginFailed = e.code === "CAMP_BIN_LOGIN_FAILED";

@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1>俱乐部自动打营地</h1>
-        <p>普通玩家只打普通和困难，母猪玩家只打烈狱，无目标时排到队尾；每名玩家每日赢满 5 次停止挑战。</p>
+        <p>普通玩家挑战普通和困难目标，跳过困难统帅（3、13、23 号据点）。母猪玩家只打烈狱，无目标时排到队尾。每日赢满 5 次停止挑战，自动执行结束时不足 5 胜会记为异常。</p>
       </div>
       <n-space>
         <input
@@ -217,7 +217,7 @@ const memberColumns = [
             updateMember(row, { campRoleType: event.target.value }),
         },
         [
-          h("option", { value: "normal" }, "普通玩家（普通、困难）"),
+          h("option", { value: "normal" }, "普通玩家（跳过困难统帅）"),
           h("option", { value: "main" }, "母猪玩家（烈狱）"),
         ],
       ),

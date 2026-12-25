@@ -366,6 +366,12 @@ try {
   await checkTargets('normal', [3, 4, 5], [3]);
   await checkTargets('normal', [0], [0, 1, 2, 3]);
   await checkTargets('normal', [4, 5], []);
+  const commanderCounts = Array(30).fill(5);
+  for (const node of [3, 8, 13, 18, 23, 28]) commanderCounts[node - 1] = 3;
+  await checkTargets('normal', commanderCounts, [3, 3, 3]);
+  assert.deepEqual(attacks.map(attack => attack.nodeId), [8, 18, 28]);
+  await checkTargets('normal', [5, 5, 2], [2]);
+  await checkTargets('main', [5, 5, 4], [4]);
   await checkTargets('main', [0, 3, 4, 5], [4]);
   await checkTargets('main', [0, 3, 5], []);
   await syncClubCampMembers();
@@ -677,7 +683,10 @@ try {
     roleStatistics = { statistics: { 'last:login:time': 1793066400 }, items: { 1017: { quantity: count } } };
     const sampled = await runClubCamp({ roleIds: ids, runType: 'camp_auto' });
     assert.equal(sampled.attacks, 0);
-    assert.equal(sampled.failedMembers, 0);
+    assert.equal(sampled.failedMembers, 1);
+    assert.match(sampled.detail[0].errors[0], /胜利不足 5 次（0\/5）/);
+    assert.equal(getClubCampLogs(1)[0].status, 'partial');
+    assert.equal(campDb.prepare('SELECT last_camp_status FROM club_camp_members WHERE role_id=?').get('1').last_camp_status, 'partial');
     assert.equal(sampled.detail[0].revivePillCount, count);
     const saved = accountDb.prepare('SELECT * FROM club_car_revive_pill_daily_stats WHERE role_id=?').all('1');
     assert.equal(saved.length, 1, 'Repeated camp logins update the same daily statistic');
@@ -688,6 +697,20 @@ try {
   }
   wrappedResponses = false;
   roleStatistics = { statistics: { 'last:login:time': 1793066400 } };
+  {
+    const ids = prepareQueue([{ id: 1, type: 'main' }, { id: 2, type: 'main' }]);
+    defenders = {};
+    playerDailyStats.set(path.join(config.uploadDir, '1.bin'), { attackCnt: 6, aSuccessCnt: 4 });
+    playerDailyStats.set(path.join(config.uploadDir, '2.bin'), { attackCnt: 7, aSuccessCnt: 5 });
+    const start = eventCount();
+    const auto = await runClubCamp({ roleIds: ids, runType: 'camp_auto' });
+    assert.equal(auto.failedMembers, 1);
+    const checks = eventsSince(start).filter(row => JSON.parse(row.detail).stage === 'win_check');
+    assert.equal(checks.length, 1);
+    assert.match(checks[0].message, /4\/5/);
+    assert.equal(checks[0].status, 'partial');
+    assert.equal((await runClubCamp({ roleIds: ids, runType: 'camp_manual' })).failedMembers, 0);
+  }
   console.log('PASS: camp logins update the shared revive pill daily statistics even without targets, handle wrapped responses, and upsert repeated samples');
 
   // Exercise role response wrappers, statistic aliases and Map payloads used by clients.
@@ -814,7 +837,7 @@ try {
   defenders = {
     '1': { roleId: 201, name: 'Hard A', challengeCnt: 3 },
     '2': { roleId: 202, name: 'Hard B', challengeCnt: 3 },
-    '3': { roleId: 204, name: 'Hard C', challengeCnt: 3 },
+    '4': { roleId: 204, name: 'Hard C', challengeCnt: 3 },
   };
   battleResolver = binPath => ['1.bin', '3.bin'].includes(path.basename(binPath));
   result = await runClubCamp({ roleIds: queueIds });
@@ -827,7 +850,7 @@ try {
   console.log('PASS: main players only attack hell, requeue behind normals, preserve earlier progress, and stop when no normal players remain');
 
   queueIds = prepareQueue([{ id: 1, type: 'normal' }], 6);
-  defenders = Object.fromEntries(Array.from({ length: 5 }, (_, index) => [index + 1, { roleId: 210 + index, name: `Target ${index}`, challengeCnt: index ? 3 : 0 }]));
+  defenders = Object.fromEntries([1, 2, 4, 5, 6].map((node, index) => [node, { roleId: 210 + index, name: `Target ${index}`, challengeCnt: index ? 3 : 0 }]));
   battleResolver = () => false;
   const switchLogStart = eventCount();
   result = await runClubCamp({ roleIds: queueIds });
