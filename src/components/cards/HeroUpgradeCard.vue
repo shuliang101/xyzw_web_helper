@@ -96,7 +96,7 @@ const UPGRADE_OPTIONS = [50, 10, 5, 1];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const HeroOptions = computed(() => [
-  ...Object.values(tokenStore.gameData.roleInfo.role.heroes).map((item) => {
+  ...Object.values(tokenStore.gameData?.roleInfo?.role?.heroes ?? {}).map((item) => {
     return {
       label: `${HERO_DICT[item.heroId]?.name || `武将${item.heroId}`}(${item.level}/6000)`,
       value: item.heroId,
@@ -122,7 +122,7 @@ const state = ref({
 const handleUpdateValue = (value) => {
   HeroItem.value = Object.assign(
     {},
-    tokenStore.gameData.roleInfo.role.heroes[value],
+    tokenStore.gameData?.roleInfo?.role?.heroes?.[value],
     HERO_DICT[value] || { name: `武将${value}`, type: "未知", avatar: "" },
   );
   const currentLevel = Number(HeroItem.value?.level || 0);
@@ -156,10 +156,11 @@ const levelOptions = [
 ];
 
 watch(
-  () => tokenStore.gameData.roleInfo.heroes,
+  () => tokenStore.gameData?.roleInfo?.role?.heroes,
   () => {
     if (HeroValue.value) {
       if (
+        tokenStore.gameData?.roleInfo?.role?.heroes?.[HeroValue.value] &&
         tokenStore.gameData.roleInfo.role.heroes[HeroValue.value].level != 6000
       ) {
         HeroItem.value = Object.assign(

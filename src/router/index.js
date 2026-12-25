@@ -39,6 +39,12 @@ const myRoutes = [
     }),
   },
   {
+    path: '/game-multi',
+    name: 'GameMultiPlayer',
+    component: () => import('@/components/GameMultiPlayer.vue'),
+    meta: { title: '多账号游戏', requiresAuth: true, requiresToken: false },
+  },
+  {
     path: '/game',
     name: 'GamePlayer',
     component: () => import('@/views/GamePlayer.vue'),
@@ -271,8 +277,8 @@ router.beforeEach(async (to, from, next) => {
   const isAdminUser = authStore.user?.role === 'admin'
 
   document.title = to.meta.title
-    ? `${to.meta.title} - XYZW Console`
-    : 'XYZW Console'
+    ? `${to.meta.title} - 隐月助手`
+    : '隐月助手'
 
   if (tokenStore.remoteBinSyncing?.value) {
     await new Promise(resolve => {

@@ -15,8 +15,8 @@
         <span class="energy-count">{{ towerEnergy }}</span>
         <button
           class="buy-energy-button"
-          :class="{ disabled: isBuying || isClimbing || isUsingItems || isMerging }"
-          :disabled="isBuying || isClimbing || isUsingItems || isMerging"
+          :class="{ disabled: isCompleting || isBuying || isClimbing || isUsingItems || isMerging }"
+          :disabled="isCompleting || isBuying || isClimbing || isUsingItems || isMerging"
           @click="openBuyEnergyDialog"
         >
           购买
@@ -95,6 +95,14 @@
     </div>
 
     <div class="card-actions">
+      <button v-if="isCompleting" class="stop-button" @click="cancelComplete = true">
+        {{ cancelComplete ? '正在停止…' : '停止一键完成' }}
+      </button>
+      <button v-else class="climb-button" :class="canComplete ? 'active' : 'disabled'"
+        :disabled="!canComplete" @click="completeTower">怪异塔一键完成</button>
+      <small>{{ completeStatus || '领取免费道具、使用剩余钥匙、合成并领奖' }}</small>
+    </div>
+    <div v-if="!isCompleting" class="card-actions">
       <div class="climb-action-row">
         <input
           v-model.number="maxClimbInput"
@@ -170,7 +178,8 @@ const stopUsingItems = () => {
   message.info("已手动停止使用道具");
 };
 
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { isWeirdTowerOpen, runMergeTask, towerErrorCode } from '../../../server/shared/weirdTower.js';
 import { useTokenStore } from "@/stores/tokenStore";
 import { useMessage } from "naive-ui";
 import {
@@ -180,6 +189,47 @@ import {
 
 const tokenStore = useTokenStore();
 const message = useMessage();
+
+const isCompleting = ref(false);
+const cancelComplete = ref(false);
+const completeStatus = ref('');
+onBeforeUnmount(() => { cancelComplete.value = true });
+watch(() => tokenStore.selectedToken?.id, () => {
+  cancelComplete.value = true;
+  completeStatus.value = '';
+});
+const canComplete = computed(() => !isClimbing.value && !isUsingItems.value && !isMerging.value && !isBuying.value);
+async function completeTower() {
+  if (isCompleting.value || !canComplete.value) return;
+  if (!isWeirdTowerOpen()) return message.info('怪异塔活动未开放');
+  const id = tokenStore.selectedToken?.id;
+  if (!id || tokenStore.getWebSocketStatus(id) !== 'connected') return message.warning('请先连接角色');
+  cancelComplete.value = false;
+  isCompleting.value = true;
+  completeStatus.value = '正在读取怪异塔…';
+  const check = () => {
+    if (cancelComplete.value || tokenStore.selectedToken?.id !== id) throw new Error('已停止');
+  };
+  const send = async (cmd, params = { actType: 1 }, timeout = 5000) => {
+    check();
+    const result = await tokenStore.sendMessageWithPromise(id, cmd, params, timeout);
+    check();
+    return result;
+  };
+  try {
+    const result = await runMergeTask(send, text => { completeStatus.value = text }, true);
+    check();
+    completeStatus.value = `已使用 ${result.totalUsed} 把钥匙，合成 ${result.mergeRounds} 轮`;
+    message.success(completeStatus.value);
+    await getTowerInfo();
+  } catch (error) {
+    if (tokenStore.selectedToken?.id !== id) return;
+    completeStatus.value = towerErrorCode(error) === 200160 ? '活动未开放' : error.message;
+    if (!cancelComplete.value) message.warning(completeStatus.value);
+  } finally {
+    isCompleting.value = false;
+  }
+}
 
 // 响应式数据
 const isClimbing = ref(false);
@@ -336,30 +386,6 @@ const confirmBuyEnergy = async () => {
   }
 };
 
-
-const getCurrentActivityWeek = computed(() => {
-  const now = new Date();
-  const start = new Date('2025-12-12T12:00:00'); // 起始时间：黑市周开始
-  const weekDuration = 7 * 24 * 60 * 60 * 1000; // 一周毫秒数
-  const cycleDuration = 3 * weekDuration; // 三周期毫秒数
-  
-  const elapsed = now - start;
-  if (elapsed < 0) return null; // 活动开始前
-  
-  const cyclePosition = elapsed % cycleDuration;
-  
-  if (cyclePosition < weekDuration) {
-    return '黑市周';
-  } else if (cyclePosition < 2 * weekDuration) {
-    return '招募周';
-  } else {
-    return '宝箱周';
-  }
-});
-
-const isWeirdTowerActivityOpen = computed(() => {
-  return getCurrentActivityWeek.value === '黑市周';
-});
 
 // 方法
 const startUseItems = async () => {
@@ -644,7 +670,7 @@ const startTowerClimb = async () => {
     return;
   }
   
-  if (!isWeirdTowerActivityOpen.value) {
+  if (!isWeirdTowerOpen()) {
     message.warning("怪异塔活动未开始或已结束");
     return;
   }
@@ -1285,11 +1311,11 @@ onMounted(() => {
   transition: all var(--transition-fast);
 
   &.active {
-    background: #8b5cf6;
+    background: #2563eb;
     color: white;
 
     &:hover {
-      background: #7c3aed;
+      background: #1d4ed8;
     }
   }
 

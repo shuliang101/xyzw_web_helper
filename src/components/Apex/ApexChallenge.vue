@@ -468,6 +468,7 @@
 </template>
 
 <script setup>
+import {useSectionTab} from '@/mobile/catalog'
 /**
  * 逐鹿盐山（APEX）面板
  *
@@ -1872,6 +1873,7 @@ watch(
     }
   },
 );
+useSectionTab('apexChallengeGroup',activeSubTab,["overview","schedule","bet","vote"])
 </script>
 
 <style scoped>

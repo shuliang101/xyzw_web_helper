@@ -13,7 +13,7 @@
 
     <n-spin :show="loading">
       <div v-if="tasks.length === 0" class="empty-state">
-        <n-empty description="暂无定时任务，点击「新建任务」创建" />
+        <n-empty description="暂无任务，点击「新建任务」创建" />
       </div>
 
       <div v-else class="task-list">
@@ -162,6 +162,7 @@
               <n-checkbox v-model:checked="form.taskSettings.claimEmail">邮件奖励</n-checkbox>
               <n-checkbox v-model:checked="form.taskSettings.payRecruit">付费招募</n-checkbox>
               <n-checkbox v-model:checked="form.taskSettings.openBox">开宝箱</n-checkbox>
+              <n-checkbox v-model:checked="form.taskSettings.appointEvent">日常自动预约赛事</n-checkbox>
               <n-checkbox v-model:checked="form.taskSettings.blackMarketPurchase">黑市采购</n-checkbox>
             </n-space>
           </n-space>
@@ -221,6 +222,7 @@ import api from '@/api/index.js'
 const availableServerTasks = [
   { label: '日常任务', value: 'startBatch' },
   { label: '一键爬塔', value: 'climbTower' },
+  { label: '怪异塔一键完成（使用剩余钥匙）', value: 'batchUseAndMergeItems' },
 ]
 
 const availableServerTaskValues = new Set(availableServerTasks.map(t => t.value))
@@ -287,6 +289,7 @@ const createDefaultTaskSettings = () => ({
   payRecruit: true,
   openBox: true,
   blackMarketPurchase: true,
+  appointEvent: true,
   commandDelay: 500,
   taskDelay: 500,
 })

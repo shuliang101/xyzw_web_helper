@@ -22,6 +22,7 @@ export const createDefaultDailySettings = () => ({
   claimHangUp: true,
   claimEmail: true,
   blackMarketPurchase: true,
+  appointEvent: true,
   // 免费扭蛋仅在周二、周四、周六执行；功法残卷每天执行
 
 })

@@ -111,9 +111,10 @@
 
       <!-- 表格内容区 -->
       <div class="table-content">
+        <RowCards v-if="cards && !exporting && mobileRows.length" :rows="mobileRows" :columns="mobileColumns" />
         <!-- 战队战况表格 -->
         <n-data-table
-          v-if="viewMode === 'legion'"
+          v-else-if="viewMode === 'legion'"
           :columns="legionColumns"
           :data="legionData"
           :loading="false"
@@ -230,6 +231,8 @@
 </template>
 
 <script setup>
+import {usePhone} from '@/mobile/catalog'
+import RowCards from '@/mobile/RowCards.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { useMessage } from "naive-ui";
 import { useTokenStore } from "@/stores/tokenStore";
@@ -655,6 +658,9 @@ onUnmounted(() => {
    // 组件卸载时断开连接（减少引用计数）
   legionWarStore.disconnect();
 });
+const cards=usePhone()
+const mobileRows=computed(()=>viewMode.value==='legion'?legionData.value:viewMode.value==='individual'?individualData.value:allIndividualData.value)
+const mobileColumns=computed(()=>viewMode.value==='legion'?legionColumns:viewMode.value==='individual'?individualColumns:allIndividualColumns)
 </script>
 
 <style scoped lang="scss">

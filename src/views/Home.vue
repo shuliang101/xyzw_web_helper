@@ -6,7 +6,7 @@
         <div class="nav-content">
           <div class="nav-brand">
             <img src="/icons/logo.png" alt="隐♥月" class="brand-logo" />
-            <span class="brand-text">隐♥月管理系统</span>
+            <span class="brand-text">隐月助手</span>
           </div>
 
           <div class="mobile-menu-button">
@@ -236,7 +236,7 @@
         <div class="footer-content">
           <div class="footer-brand">
             <img src="/icons/logo.png" alt="隐♥月" class="footer-logo" />
-            <span class="footer-text">隐♥月管理系统</span>
+            <span class="footer-text">隐月助手</span>
           </div>
           <div class="footer-links">
             <router-link to="/changelog" class="footer-link">

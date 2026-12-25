@@ -13,12 +13,13 @@
     }"
   >
     <!-- 身份牌常驻（嵌入式，Tabs 上方） -->
-    <IdentityCard embedded />
+    <details v-if="phone" class="m-identity"><summary>身份牌与资源</summary><IdentityCard embedded /></details>
+    <IdentityCard v-else embedded />
 
     <!-- 下方选卡分区切换（Tabs）：日常｜俱乐部｜活动 -->
     <n-tabs
       class="section-tabs"
-      v-model:value="activeSection"
+      :value="activeSection" @update:value="changeSection($event)"
       type="line"
       animated
       size="small"
@@ -35,50 +36,57 @@
       <n-tab-pane name="fightPvp" tab="切磋" />
     </n-tabs>
 
+    <div v-if="phone && phoneItems.length" class="m-shortcuts">
+      <button v-for="item in phoneItems" :key="item.label" :class="{picked:focusItem===item}" @click="changeSection(activeSection,focusItem===item?undefined:item.to.query.sub)">{{item.label}}</button>
+    </div>
+    <div v-if="phone && activeSection==='club'" class="m-club-tools">
+      <FeatureTiles :items="[categories.盐场[0],categories.赛事[0],categories.赛事[2],categories.赛事[3]]" />
+    </div>
     <!-- 阵容（仅日常） -->
-    <TeamFormation v-show="activeSection === 'daily'" />
+    <TeamFormation v-show="activeSection === 'daily' && showItem('team')" />
 
     <!-- 每日任务状态（仅日常） -->
-    <DailyTaskStatus v-show="activeSection === 'daily'" />
+    <DailyTaskStatus v-show="activeSection === 'daily' && showItem('dailyTasks')" />
 
     <!-- 咸将塔状态 -->
-    <TowerStatus v-show="activeSection === 'daily' && isShowTowerStatus" />
+    <TowerStatus v-show="activeSection === 'daily' && isShowTowerStatus && showItem('tower')" />
 
+    <n-empty v-if="focusItem?.to?.query?.sub==='tower' && !isShowTowerStatus" description="当前楼层已超过 450 层"/>
     <!-- 怪异塔状态 -->
-    <WeirdTowerStatus v-show="activeSection === 'daily'" />
+    <WeirdTowerStatus v-show="activeSection === 'daily' && showItem('weird')" />
 
     <!-- 盐罐机器人状态（提取组件） -->
-    <BottleHelperCard v-show="activeSection === 'daily'" />
+    <BottleHelperCard v-show="activeSection === 'daily' && showItem('bottle')" />
 
     <!-- 挂机状态（提取组件） -->
-    <HangUpStatusCard v-show="activeSection === 'daily'" />
+    <HangUpStatusCard v-show="activeSection === 'daily' && showItem('hang')" />
 
     <!-- 云端阵容/无限阵容助手（暂时隐藏） -->
     <!-- <Unlimitedlineup v-show="activeSection === 'tools'" /> -->
 
     <!-- 宝箱助手（提取组件） -->
-    <BoxHelperCard v-show="activeSection === 'tools'" />
+    <BoxHelperCard v-show="activeSection === 'tools' && showItem('box')" />
 
     <!-- 钓鱼助手（提取组件） -->
-    <FishHelperCard v-show="activeSection === 'tools'" />
+    <FishHelperCard v-show="activeSection === 'tools' && showItem('fish')" />
 
     <!-- 招募助手（提取组件） -->
-    <RecruitHelperCard v-show="activeSection === 'tools'" />
+    <RecruitHelperCard v-show="activeSection === 'tools' && showItem('recruit')" />
 
     <!-- 升星助手（提取组件） -->
-    <StarUpgradeCard v-if="activeSection === 'tools'" />
+    <StarUpgradeCard v-if="activeSection === 'tools' && showItem('star')" />
 
     <!-- 竞技场助手（提取组件） -->
-    <FightHelperCard v-if="activeSection === 'tools'" />
+    <FightHelperCard v-if="activeSection === 'tools' && showItem('arena')" />
 
     <!-- 梦境助手（提取组件） -->
-    <DreamHelperCard v-if="activeSection === 'tools'" />
+    <DreamHelperCard v-if="activeSection === 'tools' && showItem('dream')" />
 
     <!-- 武将升级助手（提取组件） -->
-    <HeroUpgradeCard v-if="activeSection === 'tools'" />
+    <HeroUpgradeCard v-if="activeSection === 'tools' && showItem('upgrade')" />
 
     <!-- 洗练助手（提取组件） -->
-    <RefineHelperCard v-if="activeSection === 'tools'" />
+    <RefineHelperCard v-if="activeSection === 'tools' && showItem('refine')" />
 
     <!-- 消耗活动进度（已隐藏） -->
     <!-- <ConsumptionProgressCard v-if="activeSection === 'tools'" /> -->
@@ -165,13 +173,13 @@
     <!-- <ClubCarKing v-if="activeSection === 'club'" /> -->
 
     <!-- 月度任务进度（提取组件） -->
-    <MonthlyTasksCard v-show="activeSection === 'activity'" />
+    <MonthlyTasksCard v-show="activeSection === 'activity' && showItem('monthly')" />
 
     <!-- 咸鱼大冲关（提取组件） -->
-    <StudyChallengeCard v-show="activeSection === 'activity'" />
+    <StudyChallengeCard v-show="activeSection === 'activity' && showItem('study')" />
 
     <!-- 换皮闯关 -->
-    <SkinChallengeCard v-show="activeSection === 'activity'" />
+    <SkinChallengeCard v-show="activeSection === 'activity' && showItem('skin')" />
 
     <!-- 盐场分组（包含盐场、周战绩、月战绩） -->
     <div class="salt-field-group" v-if="activeSection === 'saltFieldGroup'">
@@ -288,7 +296,7 @@
         <PeachBattleRecords />
       </div>
 
-      <div v-if="peachSubTab === 'peach'" class="style-switch-bar">
+      <div v-if="!phone && peachSubTab === 'peach'" class="style-switch-bar">
         <n-radio-group v-model:value="peachStyle" size="small">
           <n-radio-button value="style1">样式一</n-radio-button>
           <n-radio-button value="style2">样式二</n-radio-button>
@@ -296,7 +304,7 @@
       </div>
 
       <div class="warrank-full-container" v-if="peachSubTab === 'peach'">
-        <PeachInfoV2 v-if="peachStyle === 'style2'" />
+        <PeachInfoV2 v-if="phone || peachStyle === 'style2'" />
         <PeachInfo v-else />
       </div>
     </div>
@@ -394,6 +402,9 @@
 </template>
 
 <script setup>
+import {useRoute,useRouter} from 'vue-router'
+import FeatureTiles from '@/mobile/FeatureTiles.vue'
+import {usePhone,categories,useSectionTab} from '@/mobile/catalog'
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { useTokenStore } from "@/stores/tokenStore";
 import { useMessage } from "naive-ui";
@@ -445,10 +456,26 @@ const legionMatch = ref({
 
 // 响应式数据
 const showIdentity = ref(false);
+const phone=usePhone()
+const route=useRoute(),router=useRouter()
+const sections=['daily','activity','tools','club','saltFieldGroup','peachGroup','campChallengeGroup','apexChallengeGroup','rankGroup','fightPvp']
 const activeSection = ref("daily");
+watch(()=>route.query.section,s=>{activeSection.value=sections.includes(s)?s:'daily'},{immediate:true})
+function changeSection(section,sub){
+  activeSection.value=section
+  if(phone.value||route.query.section)router.replace({query:{...route.query,section,sub}})
+}
+const phoneItems=computed(()=>categories[({daily:'日常',tools:'游戏工具',activity:'活动'})[activeSection.value]]||[])
+const focusItem=computed(()=>phone.value?phoneItems.value.find(item=>item.to.query.sub===route.query.sub):undefined)
+const showItem=key=>!focusItem.value||focusItem.value.to.query.sub===key
 const saltFieldSubTab = ref("warrank");
 const peachSubTab = ref("peach");
 const rankSubTab = ref("serverrank");
+for(const [key,model] of [['盐场',saltFieldSubTab],['排行榜',rankSubTab]]) {
+  const items=categories[key]
+  useSectionTab(items[0].to.query.section,model,items.map(i=>i.to.query.sub))
+}
+useSectionTab('peachGroup',peachSubTab,['peach','peachBattle'])
 // 盐场默认使用新版样式；保留用户之前手动选择的样式
 const warrankStyle = ref(localStorage.getItem("club_warrank_style") || "style2");
 const peachStyle = ref(localStorage.getItem("peach_info_style") || "style1");
@@ -517,6 +544,7 @@ const selectSubTab = (group, value, event) => {
     return;
   }
 
+  if (phone.value || route.query.section) changeSection(activeSection.value,value);
   if (group === "salt") {
     saltFieldSubTab.value = value;
   } else if (group === "peach") {

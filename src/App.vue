@@ -1,11 +1,12 @@
 <template>
-  <n-config-provider :theme="naiveTheme">
+  <n-config-provider :theme="naiveTheme" :theme-overrides="themeOverrides">
     <n-message-provider>
       <n-loading-bar-provider>
         <n-notification-provider>
           <n-dialog-provider>
-            <div id="app">
+            <div id="app" :class="{'m-shell':mobileShell}">
               <router-view />
+              <MobileNav v-if="mobileShell" ref="phoneNav"/>
             </div>
           </n-dialog-provider>
         </n-notification-provider>
@@ -15,17 +16,43 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted } from "vue";
+import {usePhone} from '@/mobile/catalog'
+import MobileNav from '@/mobile/MobileNav.vue'
+import {useRoute} from 'vue-router'
+import '@/mobile/mobile.scss'
+import { computed, onMounted, onUnmounted, ref, provide } from "vue";
 import { darkTheme } from "naive-ui";
 import { useTheme } from "@/composables/useTheme";
 
 const { isDark, initTheme, setupSystemThemeListener, updateReactiveState } =
   useTheme();
 
+const phone=usePhone()
+const route=useRoute()
+const phoneNav=ref()
+const mobileShell=computed(()=>phone.value && (route.matched.some(m=>m.name==='DefaultLayout') || ['TokenImport','ClubCarMonitor','ClubCarRevivePillStats'].includes(route.name)))
+provide('showMobileDirectory',()=>phoneNav.value?.showAll())
+
 // Naive UI 主题
 const naiveTheme = computed(() => {
   return isDark.value ? darkTheme : null;
 });
+
+const themeOverrides = computed(() => ({
+  common: isDark.value
+    ? {
+        primaryColor: "#8cbcff",
+        primaryColorHover: "#aecfff",
+        primaryColorPressed: "#659ef5",
+        primaryColorSuppl: "#8cbcff",
+      }
+    : {
+        primaryColor: "#1d5bce",
+        primaryColorHover: "#286de0",
+        primaryColorPressed: "#1749a8",
+        primaryColorSuppl: "#1d5bce",
+      },
+}));
 
 // 监听主题变化事件
 const handleThemeChange = () => {

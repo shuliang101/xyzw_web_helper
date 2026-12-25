@@ -38,11 +38,11 @@
                 </td>
               </tr>
               <tr v-for="user in users" :key="user.id">
-                <td>#{{ user.id }}</td>
-                <td>{{ user.username }}</td>
-                <td>{{ user.nickname || '-' }}</td>
-                <td>{{ formatDate(user.createdAt) }}</td>
-                <td>
+                <td data-mobile-label="ID">#{{ user.id }}</td>
+                <td data-mobile-label="用户名">{{ user.username }}</td>
+                <td data-mobile-label="昵称">{{ user.nickname || '-' }}</td>
+                <td data-mobile-label="注册时间">{{ formatDate(user.createdAt) }}</td>
+                <td data-mobile-label="操作">
                   <n-space :size="8">
                     <n-button size="small" @click="viewUserBins(user)" :loading="binsLoading && selectedUser && selectedUser.id === user.id">
                       查看 BIN
@@ -97,11 +97,11 @@
                 </td>
               </tr>
               <tr v-for="bin in userBins" :key="bin.id">
-                <td>#{{ bin.id }}</td>
-                <td>{{ bin.originalName }}</td>
-                <td>{{ formatSize(bin.size) }}</td>
-                <td>{{ formatDate(bin.createdAt) }}</td>
-                <td>
+                <td data-mobile-label="ID">#{{ bin.id }}</td>
+                <td data-mobile-label="文件名">{{ bin.originalName }}</td>
+                <td data-mobile-label="大小">{{ formatSize(bin.size) }}</td>
+                <td data-mobile-label="上传时间">{{ formatDate(bin.createdAt) }}</td>
+                <td data-mobile-label="操作">
                   <n-space :size="8">
                     <n-button size="small" secondary @click="downloadUserBin(bin)" :loading="downloadingBinId === bin.id">
                       下载

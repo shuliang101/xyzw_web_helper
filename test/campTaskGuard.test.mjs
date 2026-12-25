@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { test } from 'node:test'
 import { CampTaskGuard, GuardedTaskClient, getCampPauseUntil } from '../server/services/campTaskGuard.js'
+import { isWeirdTowerOpen } from '../server/shared/weirdTower.js'
 import { ServerDailyTaskRunner } from '../server/services/taskExecutorService.js'
 
 const at = (value) => new Date(value)
@@ -181,6 +182,7 @@ test('scheduler deduplicates delayed triggers and rereads enabled tasks before r
     } } }),
     './scheduledTaskService.js': synthetic({ getAllEnabledTasks: () => enabledTasks, updateLastRun: () => completed++, createRunLog() {}, updateRunLog() {} }),
     '../utils/gameWebSocket.js': synthetic({ GameWebSocketClient: class {}, buildGameWsUrl() {}, transformBinToToken() {} }),
+    '../shared/weirdTower.js': synthetic({ isWeirdTowerOpen }),
     './taskExecutorService.js': synthetic({ ServerDailyTaskRunner }),
     './binService.js': synthetic({ getBinById() {} }),
     './clubCampService.js': synthetic({ getClubCampConfig: () => campConfig }),

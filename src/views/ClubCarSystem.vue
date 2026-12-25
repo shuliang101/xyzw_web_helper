@@ -210,8 +210,8 @@
                 </td>
               </tr>
               <tr v-for="scheme in planSchemes" :key="scheme.targetRoleId">
-                <td>{{ memberDisplay(scheme.target) }}</td>
-                <td>
+                <td data-mobile-label="护送成员">{{ memberDisplay(scheme.target) }}</td>
+                <td data-mobile-label="周一到周三时段">
                   <div class="scheme-slot-list">
                     <div
                       v-for="(slot, index) in scheme.slots"
@@ -227,8 +227,8 @@
                     </div>
                   </div>
                 </td>
-                <td>{{ formatDate(scheme.lastRunAt) }}</td>
-                <td>
+                <td data-mobile-label="最近执行">{{ formatDate(scheme.lastRunAt) }}</td>
+                <td data-mobile-label="操作">
                   <n-space :size="8">
                     <n-button size="small" type="primary" ghost @click="editScheme(scheme)">
                       编辑
@@ -314,29 +314,29 @@
                     </td>
                   </tr>
                   <tr v-for="member in members" :key="member.id">
-                    <td>
+                    <td data-mobile-label="勾选">
                       <n-checkbox
                         :checked="selectedClaimRoleIds.includes(member.roleId)"
                         :disabled="!member.boundBinName"
                         @update:checked="toggleClaimSelection(member, $event)"
                       />
                     </td>
-                    <td>#{{ member.id }}</td>
-                    <td>
+                    <td data-mobile-label="ID">#{{ member.id }}</td>
+                    <td data-mobile-label="成员">
                       <div class="member-name">{{ member.name }}</div>
                       <div class="member-role">{{ member.roleId }}</div>
                     </td>
-                    <td>
+                    <td data-mobile-label="BIN 绑定">
                       <n-tag :type="member.boundBinName ? 'success' : 'warning'" size="small">
                         {{ member.boundBinName ? '已绑定' : '未绑定' }}
                       </n-tag>
                       <div v-if="member.boundBinName" class="sub-text">{{ member.boundBinName }}</div>
                     </td>
-                    <td>
+                    <td data-mobile-label="自动收车">
                       <div>{{ member.claimEnabled ? '已开启' : '未开启' }}</div>
                       <div class="sub-text">{{ member.claimEnabled ? `收车时间：${member.claimTime}` : '-' }}</div>
                     </td>
-                    <td>
+                    <td data-mobile-label="操作">
                       <n-space :size="8">
                         <n-button
                           size="small"

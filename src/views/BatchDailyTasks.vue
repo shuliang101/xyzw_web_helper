@@ -121,7 +121,10 @@
         </div>
 
         <!-- Token Selection -->
-        <n-card title="账号列表" class="token-list-card">
+        <button v-if="phone" class="m-account-summary" @click="accountsOpen=!accountsOpen">
+          <b>执行角色</b><span>已选 {{selectedTokens.length}} / {{sortedTokens.length}}　{{accountsOpen?'收起':'选择角色'}}</span>
+        </button>
+        <n-card :inert="queueBusy || (phone && isRunning)" v-show="!phone || accountsOpen" title="账号列表" class="token-list-card">
           <div style="margin-bottom: 16px">
             <!-- 分组管理和选择 -->
             <n-space vertical style="width: 100%">
@@ -244,11 +247,11 @@
             >
               全选
             </n-checkbox>
-            <n-checkbox-group v-model:value="selectedTokens">
+            <n-checkbox-group v-model:value="selectedTokens" :disabled="queueBusy">
               <n-grid
                 :x-gap="12"
                 :y-gap="8"
-                :cols="batchSettings.tokenListColumns"
+                :cols="phone ? 1 : batchSettings.tokenListColumns"
               >
                 <n-grid-item v-for="token in sortedTokens" :key="token.id">
                   <div class="token-row">
@@ -307,60 +310,73 @@
         </n-card>
 
         <!-- Batch Functions -->
-        <n-card title="批量功能列表" style="margin-top: 16px">
-          <n-tabs type="line" animated>
+        <n-card v-if="phone" title="任务清单" class="m-task-queue" style="margin-top:12px">
+          <template #header-extra>已选 {{queued.length}} 项</template>
+          <details v-for="(entries,group,index) in queueGroups" :key="group" :open="index===0">
+            <summary>{{group}}　{{entries.filter(t=>queued.includes(t.label)).length}} / {{entries.length}}</summary>
+            <n-checkbox-group v-model:value="queued" :disabled="isRunning || queueBusy">
+              <n-checkbox v-for="item in entries" :key="item.label" :value="item.label" :label="item.label"/>
+            </n-checkbox-group>
+          </details>
+        </n-card>
+        <div ref="batchTools" class="m-tool-anchor"></div>
+        <n-card :title="phone ? '单项操作' : '批量功能列表'" :inert="queueBusy" class="m-batch-tools" style="margin-top: 16px">
+          <n-alert v-if="targetTask" type="info" style="margin-bottom:12px">已定位「{{targetTask}}」。这里的按钮单独执行，底部只执行上方勾选的任务。</n-alert>
+          <n-tabs v-model:value="activeBatchTab" type="line" :animated="!phone">
             <n-tab-pane name="daily" tab="日常">
               <n-space>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='预约当前赛事'}" size="small"
+                  @click="batchAppointEvent" :disabled="isRunning || !selectedTokens.length">预约当前赛事</n-button>
+                <n-button :class="{'m-target': phone && targetTask==='领取挂机'}"
                   size="small"
                   @click="claimHangUpRewards"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   领取挂机
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键加钟'}"
                   size="small"
                   @click="batchAddHangUpTime"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键加钟
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='重置罐子'}"
                   size="small"
                   @click="resetBottles"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   重置罐子
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键领取罐子'}"
                   size="small"
                   @click="batchlingguanzi"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键领取罐子
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键俱乐部签到'}"
                   size="small"
                   @click="batchclubsign"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键俱乐部签到
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='批量申请俱乐部'}"
                   size="small"
                   @click="openApplyLegionModal"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   批量申请俱乐部
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键答题'}"
                   size="small"
                   @click="batchStudy"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键答题
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键竞技场战斗3次'}"
                   size="small"
                   @click="batcharenafight"
                   :disabled="
@@ -371,28 +387,28 @@
                 >
                   一键竞技场战斗3次
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键配置黑市清单'}"
                   size="small"
                   @click="store_syncpurchaseconfig"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键配置黑市清单
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键黑市采购'}"
                   size="small"
                   @click="store_purchase"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键黑市采购
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键领取珍宝阁'}"
                   size="small"
                   @click="collection_claimfreereward"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键领取珍宝阁
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键灯神扫荡'}"
                   size="small"
                   @click="batchGenieSweep"
                   :disabled="isRunning || selectedTokens.length === 0"
@@ -405,14 +421,14 @@
                   trigger="click"
                   @update:value="onCampChallengeModeChange"
                 >
-                  <n-button
+                  <n-button :class="{'m-target': phone && targetTask==='营地挑战'}"
                     size="small"
                     :disabled="isRunning || selectedTokens.length === 0"
                   >
                     营地挑战({{ campChallengeModeLabel }})
                   </n-button>
                 </n-popselect>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键玄武赐福'}"
                   size="small"
                   @click="batchXuanwuBlessing"
                   :disabled="isRunning || selectedTokens.length === 0"
@@ -423,14 +439,14 @@
             </n-tab-pane>
             <n-tab-pane name="dungeon" tab="副本">
               <n-space>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键爬塔'}"
                   size="small"
                   @click="climbTower"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键爬塔
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键梦境'}"
                   size="small"
                   @click="batchmengjing"
                   :disabled="
@@ -441,21 +457,21 @@
                 >
                   一键梦境
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键换皮闯关'}"
                   size="small"
                   @click="skinChallenge"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键换皮闯关
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键领取蟠桃园任务'}"
                   size="small"
                   @click="batchClaimPeachTasks"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键领取蟠桃园任务
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键购买梦境商品'}"
                   size="small"
                   @click="batchBuyDreamItems"
                   :disabled="
@@ -472,14 +488,14 @@
                   trigger="click"
                   @update:value="onFootballPickChange"
                 >
-                  <n-button
+                  <n-button :class="{'m-target': phone && targetTask==='一键竞猜'}"
                     size="small"
                     :disabled="isRunning || selectedTokens.length === 0"
                   >
                     一键竞猜({{ footballPickLabel }})
                   </n-button>
                 </n-popselect>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='逐鹿盐山竞猜'}"
                   size="small"
                   :disabled="isRunning || selectedTokens.length === 0"
                   @click="batchApexGuess()"
@@ -516,6 +532,12 @@
             </n-tab-pane>
             <n-tab-pane name="weirdTower" tab="怪异塔">
               <n-space>
+                <n-button type="primary" size="small" :class="{'m-target': phone && targetTask==='怪异塔一键完成'}"
+                  :disabled="isRunning || !selectedTokens.length || !isWeirdTowerActivityOpen"
+                  @click="batchUseAndMergeItems">怪异塔一键完成</n-button>
+                <span style="font-size:12px">领取免费道具、使用剩余钥匙、合成并领奖{{ isWeirdTowerActivityOpen ? '' : '（活动未开放）' }}</span>
+              </n-space>
+              <n-space style="margin-top:10px">
                 <n-input-number
                   v-model:value="weirdTowerMaxClimb"
                   class="weird-tower-count-input"
@@ -527,7 +549,7 @@
                   :disabled="isRunning"
                 />
                 <span class="weird-tower-count-unit">次</span>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键爬怪异塔'}"
                   size="small"
                   @click="climbWeirdTower"
                   :disabled="
@@ -538,7 +560,7 @@
                 >
                   一键爬怪异塔
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键使用怪异塔道具'}"
                   size="small"
                   @click="batchUseItems"
                   :disabled="
@@ -549,7 +571,7 @@
                 >
                   一键使用怪异塔道具
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键怪异塔合成'}"
                   size="small"
                   @click="batchMergeItems"
                   :disabled="
@@ -560,7 +582,7 @@
                 >
                   一键怪异塔合成
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键领取怪异塔免费道具'}"
                   size="small"
                   @click="batchClaimFreeEnergy"
                   :disabled="
@@ -575,77 +597,77 @@
             </n-tab-pane>
             <n-tab-pane name="resource" tab="资源">
               <n-space>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='批量开箱'}"
                   size="small"
                   @click="openHelperModal('box')"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   批量开箱
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='按积分开箱'}"
                   size="small"
                   @click="openHelperModal('pointsBox')"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   按积分开箱
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='领取宝箱积分'}"
                   size="small"
                   @click="batchClaimBoxPointReward"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   领取宝箱积分
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='批量钓鱼'}"
                   size="small"
                   @click="openHelperModal('fish')"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   批量钓鱼
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='批量招募'}"
                   size="small"
                   @click="openHelperModal('recruit')"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   批量招募
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键使用兑换码'}"
                   size="small"
                   @click="openRedeemCodeModal"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键使用兑换码
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键英雄升星'}"
                   size="small"
                   @click="batchHeroUpgrade"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键英雄升星
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键图鉴升星'}"
                   size="small"
                   @click="batchBookUpgrade"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键图鉴升星
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键领取图鉴奖励'}"
                   size="small"
                   @click="batchClaimStarRewards"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键领取图鉴奖励
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键购买四圣碎片'}"
                   size="small"
                   @click="legion_storebuygoods"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键购买四圣碎片
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键购买俱乐部5皮肤币'}"
                   size="small"
                   @click="legionStoreBuySkinCoins"
                   :disabled="isRunning || selectedTokens.length === 0"
@@ -656,14 +678,14 @@
             </n-tab-pane>
             <n-tab-pane name="legacy" tab="功法">
               <n-space>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='批量功法残卷领取'}"
                   size="small"
                   @click="batchLegacyClaim"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   批量功法残卷领取
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='批量功法残卷赠送'}"
                   size="small"
                   @click="showLegacyGiftModal = true"
                   :disabled="isRunning || selectedTokens.length === 0"
@@ -674,14 +696,14 @@
             </n-tab-pane>
             <n-tab-pane name="monthly" tab="月度">
               <n-space>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键钓鱼补齐'}"
                   size="small"
                   @click="batchTopUpFish"
                   :disabled="isRunning || selectedTokens.length === 0"
                 >
                   一键钓鱼补齐
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='一键竞技场补齐'}"
                   size="small"
                   @click="batchTopUpArena"
                   :disabled="
@@ -692,7 +714,7 @@
                 >
                   一键竞技场补齐
                 </n-button>
-                <n-button
+                <n-button :class="{'m-target': phone && targetTask==='月赛助威'}"
                   size="small"
                   @click="openWarGuessModal"
                   :disabled="
@@ -710,8 +732,14 @@
         </n-card>
       </div>
 
+      <div v-if="phone" class="m-batch-bar">
+        <div><b>{{isRunning || queueBusy ? '执行中 '+currentProgress+'%' : selectedTokens.length+' 个角色 · '+queued.length+' 项'}}</b><small>{{queueBusy ? queueLabel : currentRunningTokenName}}</small></div>
+        <button @click="showLog">日志</button>
+        <n-button v-if="isRunning || queueBusy" type="error" @click="stopBatch">停止</n-button>
+        <n-button v-else type="primary" :disabled="!selectedTokens.length || !queued.length" @click="runQueue">开始执行</n-button>
+      </div>
       <!-- Right Column - Execution Log -->
-      <div class="right-column">
+      <div class="right-column" ref="logPanel">
         <n-card class="log-card">
           <template #header>
             <div class="custom-card-header">
@@ -830,6 +858,10 @@
               ><n-switch v-model:value="currentSettings.blackMarketPurchase" />
             </div>
             <div class="switch-row">
+              <span class="switch-label">有赛事时自动预约</span>
+              <n-switch v-model:value="currentSettings.appointEvent" />
+            </div>
+            <div class="switch-row">
               <span class="switch-label">付费招募</span
               ><n-switch v-model:value="currentSettings.payRecruit" />
             </div>
@@ -914,6 +946,10 @@
             <div class="switch-row">
               <span class="switch-label">黑市购买物品</span
               ><n-switch v-model:value="currentTemplate.blackMarketPurchase" />
+            </div>
+            <div class="switch-row">
+              <span class="switch-label">有赛事时自动预约</span>
+              <n-switch v-model:value="currentTemplate.appointEvent" />
             </div>
             <div class="switch-row">
               <span class="switch-label">付费招募</span
@@ -2021,7 +2057,8 @@
               </n-space>
             </div>
 
-            <n-checkbox-group v-model:value="taskForm.selectedTasks">
+            <n-checkbox-group :value="taskForm.selectedTasks"
+              @update:value="values => taskForm.selectedTasks = normalizeTowerTasks(values, taskForm.selectedTasks)">
               <n-tabs
                 type="line"
                 animated
@@ -3005,6 +3042,7 @@
 </template>
 
 <script setup>
+import { batchLabels,usePhone } from '@/mobile/catalog'
 // Import required dependencies
 import {
   ref,
@@ -3016,8 +3054,12 @@ import {
   onBeforeUnmount,
   h,
 } from "vue";
+import {useRoute} from 'vue-router'
 import { useTokenStore, gameTokens, tokenGroups } from "@/stores/tokenStore";
 import { $emit } from "@/stores/events/index.ts";
+import { createAccountBatch } from '@/utils/batch/accountBatch.js';
+import { isWeirdTowerOpen } from '../../server/shared/weirdTower.js';
+import { appointEvent } from '../../server/shared/eventAppointment.js';
 import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import { preloadQuestions } from "@/utils/studyQuestionsFromJSON.js";
 import { useMessage } from "naive-ui";
@@ -3032,6 +3074,7 @@ import {
   formationOptions,
   bossTimesOptions,
   availableTasks,
+  normalizeTowerTasks,
   FISH_TARGET,
   ARENA_TARGET,
   taskColumns,
@@ -3189,38 +3232,8 @@ const isarenaActivityOpen = computed(() => {
   const hour = new Date().getHours();
   return hour >= 6 && hour < 22;
 });
-const getCurrentActivityWeek = computed(() => {
-  const now = new Date();
-  const start = new Date("2025-12-12T12:00:00"); // 起始时间：黑市周开始
-  const weekDuration = 7 * 24 * 60 * 60 * 1000; // 一周毫秒数
-  const cycleDuration = 3 * weekDuration; // 三周期毫秒数
-
-  const elapsed = now - start;
-  if (elapsed < 0) return null; // 活动开始前
-
-  const cyclePosition = elapsed % cycleDuration;
-
-  if (cyclePosition < weekDuration) {
-    return "黑市周";
-  } else if (cyclePosition < 2 * weekDuration) {
-    return "招募周";
-  } else {
-    return "宝箱周";
-  }
-});
-
-const isWeirdTowerActivityOpen = computed(() => {
-  if (getCurrentActivityWeek.value !== "黑市周") return false;
-
-  const now = new Date();
-  const day = now.getDay();
-  const hour = now.getHours();
-  // 如果是周五，必须在12点之后
-  if (day === 5) {
-    return hour >= 12;
-  }
-  return true;
-});
+const activityMinute = ref(Math.floor(Date.now() / 60000));
+const isWeirdTowerActivityOpen = computed(() => isWeirdTowerOpen(activityMinute.value * 60000));
 
 // 获取本月第四个周日的日期
 const getFourthSundayOfMonth = () => {
@@ -3282,6 +3295,23 @@ const warGuessActivityTip = computed(() => {
 
 const selectedTokens = ref([]);
 const tokenStatus = ref({}); // { tokenId: 'waiting' | 'running' | 'completed' | 'failed' }
+const route=useRoute()
+const phone=usePhone()
+const accountsOpen=ref(true)
+const activeBatchTab=ref('daily')
+const logPanel=ref(null),batchTools=ref(null)
+const showLog=()=>logPanel.value?.scrollIntoView({block:'start'})
+const targetTask=computed(()=>activeBatchTab.value===route.query.category && batchLabels[activeBatchTab.value]?.split(' ').includes(route.query.task)?route.query.task:'')
+watch([()=>route.query.category,()=>route.query.task,activeBatchTab],([key],old)=>{
+  if((key!==old?.[0] || route.query.task!==old?.[1]) && Object.hasOwn(batchLabels,key))activeBatchTab.value=key
+  if(!phone.value)return
+  nextTick(()=>{
+    requestAnimationFrame(()=>{
+      if(key==='logs' && old?.[0]!==key)return showLog()
+      if(targetTask.value)batchTools.value?.nextElementSibling?.querySelector('.m-target')?.scrollIntoView({block:'center'})
+    })
+  })
+},{immediate:true})
 const isRunning = ref(false);
 const shouldStop = ref(false);
 
@@ -3557,6 +3587,7 @@ const currentSettings = reactive({
   claimHangUp: true,
   claimEmail: true,
   blackMarketPurchase: true,
+  appointEvent: true,
 });
 
 // Task Template State
@@ -3581,6 +3612,7 @@ const currentTemplate = reactive({
   claimHangUp: true,
   claimEmail: true,
   blackMarketPurchase: true,
+  appointEvent: true,
 });
 
 // Account Template References
@@ -3797,6 +3829,7 @@ const taskGroupDefinitions = [
     label: "怪异塔",
     tasks: [
       "climbWeirdTower",
+      "batchUseAndMergeItems",
       "batchUseItems",
       "batchMergeItems",
       "batchClaimFreeEnergy",
@@ -3873,7 +3906,6 @@ const manualExecuteTask = async (task) => {
   try {
     message.info(`开始执行任务: ${task.name}`);
     await executeScheduledTask(task);
-    message.success(`任务 ${task.name} 执行完成`);
   } catch (e) {
     console.error(`执行任务 ${task.name} 失败:`, e);
     message.error(`任务 ${task.name} 执行失败`);
@@ -3963,6 +3995,7 @@ const editTask = (task) => {
     enabled: true,
   });
   Object.assign(taskForm, taskData);
+  taskForm.selectedTasks = normalizeTowerTasks(taskForm.selectedTasks);
   taskScheduleSelectedGroupIds.value = [];
   showTaskModal.value = true;
 };
@@ -4061,7 +4094,7 @@ const saveTask = () => {
     runTime: formattedRunTime,
     cronExpression: taskForm.runType === "cron" ? taskForm.cronExpression : "",
     selectedTokens: [...taskForm.selectedTokens],
-    selectedTasks: [...taskForm.selectedTasks],
+    selectedTasks: normalizeTowerTasks(taskForm.selectedTasks),
     legionApplyTargetId: Number(taskForm.legionApplyTargetId || 0) || null,
     enabled: taskForm.enabled,
   };
@@ -4143,7 +4176,7 @@ const deselectAllTokens = () => {
 
 // Select all tasks
 const selectAllTasks = () => {
-  taskForm.selectedTasks = availableTasks.map((task) => task.value);
+  taskForm.selectedTasks = normalizeTowerTasks([...scheduledHandlers.keys()]);
 };
 
 // Deselect all tasks
@@ -4362,6 +4395,7 @@ const nextExecutionTimes = ref({});
 // Update countdowns for all tasks
 const updateCountdowns = () => {
   const now = Date.now();
+  activityMinute.value = Math.floor(now / 60000);
 
   scheduledTasks.value.forEach((task) => {
     if (!task.enabled) {
@@ -4581,7 +4615,7 @@ const startScheduler = () => {
               taskExecutionKey,
             );
 
-            // Execute the task
+            // 依次执行已到时的任务
             lastTaskExecution = Date.now();
             executeScheduledTask(task);
           } else {
@@ -4627,6 +4661,8 @@ onMounted(() => {
 
 // Cleanup countdown interval on unmount
 onBeforeUnmount(() => {
+  batchDisposed = true;
+  if(queueBusy.value || isRunning.value)stopBatch()
   if (countdownInterval) {
     clearInterval(countdownInterval);
     countdownInterval = null;
@@ -4712,7 +4748,7 @@ const verifyTaskDependencies = async (task) => {
 
   // Verify task functions exist
   for (const taskName of task.selectedTasks) {
-    const taskFunction = eval(taskName);
+    const taskFunction = scheduledHandlers.get(taskName);
     if (typeof taskFunction !== "function") {
       addLog({
         time: new Date().toLocaleTimeString(),
@@ -4762,7 +4798,20 @@ const verifyTaskDependencies = async (task) => {
 };
 
 // Execute a scheduled task with dependency verification
-const executeScheduledTask = async (task) => {
+// 前端的选择列表和日志状态共用，同一分钟触发的任务依次执行。
+let batchDisposed = false;
+let scheduleQueue = Promise.resolve();
+const executeScheduledTask = (task) => {
+  scheduleQueue = scheduleQueue.then(() => runScheduledTask(task));
+  return scheduleQueue;
+};
+const runScheduledTask = async (task) => {
+  if (batchDisposed) return;
+  if (isRunning.value || queueBusy.value) {
+    addLog({ time: new Date().toLocaleTimeString(), message: task.name + ' 已跳过，当前正在执行其他任务', type: 'warning' });
+    return;
+  }
+  shouldStop.value = false;
   addLog({
     time: new Date().toLocaleTimeString(),
     message: `=== 开始执行定时任务: ${task.name} ===`,
@@ -4814,8 +4863,8 @@ const executeScheduledTask = async (task) => {
     // Always use the latest selectedTokens from the task that exist in current tokens.value
     selectedTokens.value = [...availableTokens];
 
-    // Execute selected tasks in parallel
-    const taskPromises = task.selectedTasks.map(async (taskName) => {
+    // 同一批账号共用连接，按顺序执行并避免组合任务重复使用道具。
+    const runScheduledStep = async (taskName) => {
       if (shouldStop.value) return;
 
       if (
@@ -4858,6 +4907,7 @@ const executeScheduledTask = async (task) => {
       if (
         [
           "climbWeirdTower",
+          "batchUseAndMergeItems",
           "batchUseItems",
           "batchMergeItems",
           "batchClaimFreeEnergy",
@@ -4879,7 +4929,7 @@ const executeScheduledTask = async (task) => {
       });
 
       // Call the task function dynamically
-      const taskFunction = eval(taskName);
+      const taskFunction = scheduledHandlers.get(taskName);
       if (typeof taskFunction === "function") {
         // For batch operations, pass isScheduledTask = true
         // 具体的batch任务函数内部会使用ensureConnection管理并行连接
@@ -4905,10 +4955,12 @@ const executeScheduledTask = async (task) => {
           type: "error",
         });
       }
-    });
-
-    // Wait for all tasks to complete
-    await Promise.all(taskPromises);
+    };
+    for (const name of normalizeTowerTasks(task.selectedTasks)) {
+      if (shouldStop.value || batchDisposed) return;
+      await runScheduledStep(name);
+    }
+    if (shouldStop.value || batchDisposed) return;
 
     addLog({
       time: new Date().toLocaleTimeString(),
@@ -5317,7 +5369,7 @@ const clearAllItems = () => {
 
 // 注: formationOptions, bossTimesOptions 已从 @/utils/batch 导入
 
-const loadSettings = (tokenId) => {
+const loadSettings = (tokenId, fallbackAppointment = true) => {
   try {
     const raw = localStorage.getItem(`daily-settings:${tokenId}`);
     const defaultSettings = {
@@ -5332,6 +5384,7 @@ const loadSettings = (tokenId) => {
       claimHangUp: true,
       claimEmail: true,
       blackMarketPurchase: true,
+      appointEvent: fallbackAppointment,
     };
     return raw ? { ...defaultSettings, ...JSON.parse(raw) } : defaultSettings;
   } catch (error) {
@@ -5376,6 +5429,7 @@ const openTaskTemplateModal = () => {
     claimHangUp: true,
     claimEmail: true,
     blackMarketPurchase: true,
+    appointEvent: true,
   });
   currentTemplateName.value = "";
   showTaskTemplateModal.value = true;
@@ -5449,7 +5503,7 @@ const openEditTemplateModal = (template) => {
   // 加载模板数据到当前编辑模板
   currentTemplateId.value = template.id;
   currentTemplateName.value = template.name;
-  Object.assign(currentTemplate, template.settings);
+  Object.assign(currentTemplate, { appointEvent: true }, template.settings);
   showTaskTemplateModal.value = true;
 };
 
@@ -5524,6 +5578,7 @@ const resetTemplateForm = () => {
     claimHangUp: true,
     claimEmail: true,
     blackMarketPurchase: true,
+    appointEvent: true,
   });
 };
 
@@ -5625,7 +5680,14 @@ const saveTaskTemplate = () => {
 };
 
 const currentRunningTokenId = ref(null);
-const currentProgress = ref(0);
+const queued=ref([])
+const queueBusy=ref(false),queueLabel=ref('')
+const currentProgress=computed(()=>{
+  const ids=selectedTokens.value
+  if(!ids.length)return 0
+  const finished=ids.filter(id=>['completed','failed'].includes(tokenStatus.value[id])).length
+  return Math.round(finished*100/ids.length)
+})
 const logs = ref([]);
 const logContainer = ref(null);
 const autoScrollLog = ref(true);
@@ -5950,7 +6012,7 @@ const releaseConnectionSlot = () => {
   }
 };
 
-const ensureConnection = async (tokenId, maxRetries = 2) => {
+const ensureConnection = async (tokenId, maxRetries = 2, onSlot) => {
   const latestToken = tokens.value.find((t) => t.id === tokenId);
   if (!latestToken) {
     throw new Error(`Token not found: ${tokenId}`);
@@ -5962,6 +6024,7 @@ const ensureConnection = async (tokenId, maxRetries = 2) => {
   if (!connected) {
     // 等待连接槽位，限制并发连接数
     await waitForConnectionSlot();
+    onSlot?.(true);
 
     addLog({
       time: new Date().toLocaleTimeString(),
@@ -6004,7 +6067,7 @@ const ensureConnection = async (tokenId, maxRetries = 2) => {
 
     if (!connected) {
       // 连接失败，释放槽位
-      releaseConnectionSlot();
+      if (!onSlot) releaseConnectionSlot();
       throw new Error("连接失败 (重试后仍超时)");
     }
   }
@@ -6088,6 +6151,9 @@ const createTaskDeps = () => ({
   loadSettings,
 });
 
+const runAccountBatch = createAccountBatch(createTaskDeps());
+const batchAppointEvent = () => runAccountBatch('预约赛事', appointEvent);
+
 // 初始化任务模块
 const tasksHangUp = createTasksHangUp(createTaskDeps());
 const {
@@ -6110,6 +6176,7 @@ const {
   batchClaimFreeEnergy,
   skinChallenge,
   batchUseItems,
+  batchUseAndMergeItems,
   batchMergeItems,
 } = tasksTower;
 
@@ -6209,7 +6276,7 @@ const startBatch = async () => {
   });
 
   // 并行执行任务，但通过connectionQueue限制并发连接数
-  const taskPromises = selectedTokens.value.map(async (tokenId) => {
+  const taskPromises = [...new Set(selectedTokens.value)].map(async (tokenId) => {
     if (shouldStop.value) return;
 
     tokenStatus.value[tokenId] = "running";
@@ -6222,7 +6289,11 @@ const startBatch = async () => {
       if (shouldStop.value) break;
 
       const token = tokens.value.find((t) => t.id === tokenId);
-
+      if (!token) {
+        tokenStatus.value[tokenId] = 'failed';
+        break;
+      }
+      let ownsSlot = false;
       try {
         if (retryCount === 0) {
           addLog({
@@ -6238,7 +6309,7 @@ const startBatch = async () => {
           });
         }
 
-        await ensureConnection(tokenId);
+        await ensureConnection(tokenId, 2, owned => { ownsSlot = owned; });
 
         // Create runner with delay settings
         const runner = new DailyTaskRunner(tokenStore, {
@@ -6247,12 +6318,15 @@ const startBatch = async () => {
         });
 
         // Run tasks
+        const settings = await runner.loadSettings(tokenId);
+        const local = loadSettings(tokenId, settings.appointEvent);
+        if (local) settings.appointEvent = local.appointEvent;
         await runner.run(tokenId, {
           onLog: (log) => addLog(log),
           onProgress: (p) => {
             // 每个token维护自己的进度
           },
-        });
+        }, settings);
 
         success = true;
         tokenStatus.value[tokenId] = "completed";
@@ -6279,16 +6353,13 @@ const startBatch = async () => {
             message: `${token.name} 执行失败: ${error.message}`,
             type: "error",
           });
+          break;
         }
       } finally {
-        // 完成后关闭连接并释放槽位
-        tokenStore.closeWebSocketConnection(tokenId);
-        releaseConnectionSlot();
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `${token.name} 连接已关闭  (队列: ${connectionQueue.active}/${batchSettings.maxActive})`,
-          type: "info",
-        });
+        if (ownsSlot) {
+          try { tokenStore.closeWebSocketConnection(tokenId); }
+          finally { releaseConnectionSlot(); }
+        }
       }
     }
   });
@@ -6304,7 +6375,60 @@ const startBatch = async () => {
   message.success("批量任务执行结束");
 };
 
+const taskFunctions = {
+  startBatch, ...tasksHangUp, ...tasksBottle, ...tasksTower, ...tasksItem,
+  ...tasksDungeon, ...tasksArena, ...tasksStore, ...tasksLegacy, ...tasksXuanwuBlessing,
+};
+const scheduledHandlers = new Map(availableTasks.map(({ value }) => [value, taskFunctions[value]])
+  .filter(([, handler]) => typeof handler === 'function'));
+
+// 仅加入无需二次配置、无活动窗口的按钮。其他任务保留原弹窗和可用性判断。
+const queueGroups={
+  日常:[
+    {label:'完整日常',run:startBatch},
+    {label:'领取挂机',run:claimHangUpRewards},
+    {label:'领取罐子',run:batchlingguanzi},
+    {label:'俱乐部签到',run:batchclubsign},
+    {label:'一键答题',run:batchStudy},
+    {label:'领取珍宝阁',run:collection_claimfreereward},
+  ],
+  副本:[
+    {label:'一键爬塔',run:climbTower},
+    {label:'换皮闯关',run:skinChallenge},
+    {label:'蟠桃园任务',run:batchClaimPeachTasks},
+  ],
+  资源:[
+    {label:'领取宝箱积分',run:batchClaimBoxPointReward},
+    {label:'领取图鉴奖励',run:batchClaimStarRewards},
+  ],
+}
+let cancelQueue=false
+async function runQueue(){
+  if(queueBusy.value || isRunning.value || !selectedTokens.value.length)return
+  const ids=[...selectedTokens.value]
+  const list=Object.values(queueGroups).flat().filter(item=>queued.value.includes(item.label))
+  cancelQueue=false
+  queueBusy.value=true
+  try{
+    for(const [index,item] of list.entries()){
+      if(cancelQueue)break
+      if(ids.length!==selectedTokens.value.length || ids.some(id=>!selectedTokens.value.includes(id))){
+        message.warning('角色选择已变更，后续任务已取消')
+        break
+      }
+      queueLabel.value=(index+1)+'/'+list.length+' · '+item.label
+      await item.run()
+    }
+  }catch(error){
+    message.error('任务中断：'+error.message)
+    isRunning.value=false
+  }finally{
+    queueBusy.value=false
+    queueLabel.value=''
+  }
+}
 const stopBatch = () => {
+  cancelQueue=true
   shouldStop.value = true;
   addLog({
     time: new Date().toLocaleTimeString(),

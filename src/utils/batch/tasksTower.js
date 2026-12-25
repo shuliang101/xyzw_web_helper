@@ -1,3 +1,6 @@
+import { createAccountBatch } from './accountBatch.js';
+import { runMergeTask, towerErrorCode } from "../../../server/shared/weirdTower.js";
+
 /**
  * 爬塔类任务
  * 包含: climbTower, climbWeirdTower, batchClaimFreeEnergy
@@ -1002,220 +1005,20 @@ export function createTasksTower(deps) {
     message.success("批量使用道具结束");
   };
 
-  /**
-   * 批量合成
-   */
-  const batchMergeItems = async () => {
-    if (selectedTokens.value.length === 0) return;
-    isRunning.value = true;
-    shouldStop.value = false;
-
-    selectedTokens.value.forEach((id) => {
-      tokenStatus.value[id] = "waiting";
-    });
-
-    const taskPromises = selectedTokens.value.map(async (tokenId) => {
-      if (shouldStop.value) return;
-      tokenStatus.value[tokenId] = "running";
-      const token = tokens.value.find((t) => t.id === tokenId);
-
-      try {
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `=== 开始一键合成: ${token.name} ===`,
-          type: "info",
-        });
-
-        await ensureConnection(tokenId);
-
-        let loopCount = 0;
-        const MAX_LOOPS = 20;
-
-        while (loopCount < MAX_LOOPS && !shouldStop.value) {
-          loopCount++;
-
-          // 获取当前信息
-          const infoRes = await tokenStore.sendMessageWithPromise(
-            tokenId,
-            "mergebox_getinfo",
-            { actType: 1 },
-            5000
-          );
-
-          if (!infoRes || !infoRes.mergeBox) {
-            addLog({
-               time: new Date().toLocaleTimeString(),
-               message: `${token.name} 返回数据缺少 mergeBox`,
-               type: "warning",
-             });
-             break;
-          }
-
-          // 领取合成奖励
-          if (infoRes.mergeBox.taskMap) {
-            const taskMap = infoRes.mergeBox.taskMap;
-            const taskClaimMap = infoRes.mergeBox.taskClaimMap || {};
-
-            const rewardMapping = {
-              2: { name: "短裙手套", reward: "10随机红色碎片" },
-              3: { name: "拽拽菜篮", reward: "2黄金鱼竿" },
-              4: { name: "狂野菜板", reward: "2招募令" },
-              5: { name: "大胃锅", reward: "2珍珠" },
-              6: { name: "幽影茶壶", reward: "5皮肤币" },
-              7: { name: "愤怒面包机", reward: "2珍珠" },
-              8: { name: "惊讶榨汁机", reward: "1四圣宝珠碎片" },
-              9: { name: "动感电饭锅", reward: "5000白玉" },
-              10: { name: "迅捷烤炉", reward: "12珍珠" },
-              11: { name: "至尊打蛋机", reward: "15彩玉" },
-              12: { name: "完美烤炉", reward: "24珍珠" }
-            };
-
-            for (const taskId in taskMap) {
-              if (shouldStop.value) break;
-              if (taskMap[taskId] !== 0 && !taskClaimMap[taskId]) {
-                 await tokenStore.sendMessageWithPromise(
-                   tokenId,
-                   "mergebox_claimmergeprogress",
-                   { actType: 1, taskId: parseInt(taskId) },
-                   2000
-                 ).catch(() => {});
-
-                 const idStr = String(taskId);
-                 const lastTwo = parseInt(idStr.slice(-2));
-                 const taskInfo = rewardMapping[lastTwo];
-                 const taskDesc = taskInfo 
-                    ? `${lastTwo}级 ${taskInfo.reward ? " 奖励" + taskInfo.reward : ""}` 
-                    : `任务${taskId}`;
-                 
-                 addLog({
-                   time: new Date().toLocaleTimeString(),
-                   message: `${token.name} 领取合成奖励: ${taskDesc}`,
-                   type: "success",
-                 });
-                 await new Promise((res) => setTimeout(res, 500));
-              }
-            }
-          }
-
-          // 解析 gridMap
-          const gridMap = infoRes.mergeBox.gridMap || {};
-          const items = [];
-
-          // 收集所有 gridConfId === 0 的物品
-          for (const xStr in gridMap) {
-            for (const yStr in gridMap[xStr]) {
-              const item = gridMap[xStr][yStr];
-              if (item.gridConfId == 0 && item.gridItemId > 0 && !item.isLock) {
-                items.push({
-                  x: parseInt(xStr),
-                  y: parseInt(yStr),
-                  id: item.gridItemId
-                });
-              }
-            }
-          }
-
-          // 按 gridItemId 分组
-          const groupedItems = {};
-          items.forEach(item => {
-            if (!groupedItems[item.id]) {
-              groupedItems[item.id] = [];
-            }
-            groupedItems[item.id].push(item);
-          });
-
-          // 检查是否有可合成项
-          let hasPotentialMerge = false;
-          for (const id in groupedItems) {
-            if (groupedItems[id].length >= 2) {
-              hasPotentialMerge = true;
-              break;
-            }
-          }
-
-          if (!hasPotentialMerge) {
-            if (loopCount === 1) {
-              addLog({
-                time: new Date().toLocaleTimeString(),
-                message: `${token.name} 当前没有可合成的物品`,
-                type: "info",
-              });
-            }
-            break;
-          }
-
-          const isLevel8OrAbove = infoRes.mergeBox.taskMap && infoRes.mergeBox.taskMap["251212208"] && infoRes.mergeBox.taskMap["251212208"] !== 0;
-
-          if (isLevel8OrAbove) {
-            // 8级以上使用智能合成
-            await tokenStore.sendMessageWithPromise(
-              tokenId,
-              "mergebox_automergeitem",
-              { actType: 1 },
-              10000 
-            );
-            await new Promise((res) => setTimeout(res, 1500));
-          } else {
-            // 8级以下手动合成
-            for (const id in groupedItems) {
-              if (shouldStop.value) break;
-              const group = groupedItems[id];
-              // 两两合成
-              while (group.length >= 2) {
-                if (shouldStop.value) break;
-                const source = group.shift();
-                const target = group.shift();
-
-                await tokenStore.sendMessageWithPromise(
-                  tokenId,
-                  "mergebox_mergeitem",
-                  {
-                    actType: 1,
-                    sourcePos: { gridX: source.x, gridY: source.y },
-                    targetPos: { gridX: target.x, gridY: target.y }
-                  },
-                  1000
-                ).catch(() => {});
-                await new Promise((res) => setTimeout(res, 300));
-              }
-            }
-          }
-          
-          // 继续下一轮循环
-          await new Promise((res) => setTimeout(res, 500));
-        }
-
-        tokenStatus.value[tokenId] = "completed";
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `=== ${token.name} 一键合成完成 ===`,
-          type: "success",
-        });
-
-      } catch (error) {
-        console.error(error);
-        tokenStatus.value[tokenId] = "failed";
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `${token.name} 一键合成失败: ${error.message}`,
-          type: "error",
-        });
-      } finally {
-        tokenStore.closeWebSocketConnection(tokenId);
-        releaseConnectionSlot();
-        addLog({
-          time: new Date().toLocaleTimeString(),
-          message: `${token.name} 断开连接`,
-          type: "info",
-        });
-      }
-    });
-
-    await Promise.all(taskPromises);
-    isRunning.value = false;
-    currentRunningTokenId.value = null;
-    message.success("批量一键合成结束");
+  const runAccountBatch = createAccountBatch(deps);
+  const runMergeBatch = (useKeys) => {
+    const label = useKeys ? "怪异塔领取+使用+合成" : "一键合成";
+    return runAccountBatch(label, async (send, log) => {
+      const { totalUsed, mergeRounds } = await runMergeTask(
+        (cmd, params = { actType: 1 }, timeout) => send(cmd, params, timeout), log, useKeys,
+      );
+      const used = useKeys ? `使用钥匙 ${totalUsed} 个，` : "";
+      return `${label}完成，${used}合成 ${mergeRounds} 轮`;
+    }, error => towerErrorCode(error) === 200160);
   };
+
+  const batchMergeItems = () => runMergeBatch(false);
+  const batchUseAndMergeItems = () => runMergeBatch(true);
 
   return {
     climbTower,
@@ -1224,14 +1027,6 @@ export function createTasksTower(deps) {
     skinChallenge,
     batchUseItems,
     batchMergeItems,
+    batchUseAndMergeItems,
   };
-}
-
-/**
- * 批量使用道具
- * @param {Object} deps
- */
-function batchUseItems(deps) {
-  // logic to be implemented inside createTasksTower or moved here if refactored
-  // But based on the file structure, I should add it inside createTasksTower
 }

@@ -71,7 +71,7 @@
 
       <h2>系统偏好</h2>
       <a-card>
-        <a-form>
+        <a-form :model="preferences">
           <a-form-item label="主题设置">
             <n-select
               v-model:value="preferences.theme"

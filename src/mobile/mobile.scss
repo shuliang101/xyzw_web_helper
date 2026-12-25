@@ -1,0 +1,961 @@
+@media (max-width: 768px) {
+  :root {
+    --m-accent: #1d5bce;
+    --m-banner: linear-gradient(125deg, #102c63, #215ac1 75%, #3175df);
+    --primary-color: var(--m-accent);
+    --primary-color-hover: #3478ea;
+    --m-bar: calc(61px + env(safe-area-inset-bottom));
+    --m-canvas: #f3f6fc;
+  }
+  [data-theme="dark"] {
+    --m-accent: #8cbcff;
+    --m-canvas: #0e1729;
+  }
+  #app.m-shell {
+    min-height: 100dvh;
+    background: var(--m-canvas);
+    padding-bottom: var(--m-bar);
+    .default-layout,
+    .main {
+      overflow: visible;
+      min-height: 0;
+    }
+    .dashboard-nav {
+      padding-top: env(safe-area-inset-top);
+      position: relative;
+      z-index: 100;
+    }
+    .main {
+      padding: 0;
+    }
+    .nav-container {
+      height: 56px;
+      flex-wrap: nowrap;
+      padding: 0;
+    }
+    .nav-user {
+      width: auto;
+      margin-left: auto;
+    }
+    .features-grid-section {
+      margin-top: 0 !important;
+    }
+    .pushing-levels-page .account-card-top .token-grid {
+      grid-template-columns: 1fr;
+    }
+    .pushing-levels-page .pl-header > div:first-child {
+      display: none;
+    }
+    .m-task-queue .n-checkbox-group {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .m-task-queue summary {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 44px;
+      cursor: pointer;
+    }
+    .m-task-queue .n-checkbox__label {
+      line-height: 1.4;
+    }
+    .m-task-queue .n-checkbox {
+      white-space: normal;
+    }
+    .m-task-queue details + details {
+      border-top: 1px solid var(--border-light);
+    }
+    .m-task-queue .n-checkbox__label {
+      overflow-wrap: anywhere;
+    }
+    .m-task-queue .n-checkbox-group .n-checkbox {
+      margin: 0;
+    }
+    .m-batch-bar .n-button--primary-type {
+      color: white !important;
+    }
+    .batch-daily-tasks .right-column {
+      scroll-margin-top: 10px;
+    }
+    .m-batch-tools .n-tab-pane {
+      padding-bottom: 6px;
+    }
+    .m-batch-tools .n-tab-pane .n-button__content {
+      white-space: normal;
+      line-height: 1.35;
+      word-break: break-all;
+    }
+    .m-batch-tools .n-button.m-target {
+      background: var(--bg-secondary);
+    }
+    .m-batch-tools .n-button.m-target .n-button__content {
+      color: var(--m-accent);
+    }
+    .m-batch-tools .n-button.m-target.n-button--disabled {
+      opacity: 0.7;
+    }
+    .m-batch-tools .n-button.m-target.n-button--disabled .n-button__content {
+      color: var(--text-secondary);
+    }
+    .m-batch-bar .n-button {
+      padding-inline: 12px;
+    }
+    .m-identity[open] .identity-embedded {
+      max-height: 50dvh;
+      overflow: auto;
+    }
+    .m-club-tools .m-tiles {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .nav-user {
+      gap: 3px;
+    }
+    .user-info,
+    .brand-toggle,
+    .m-role {
+      min-height: 44px;
+    }
+    .m-role {
+      max-width: 30vw;
+      padding: 0 8px;
+      border-radius: 10px;
+      color: var(--m-accent);
+      background: var(--bg-secondary);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    .brand-text {
+      font-size: 17px;
+    }
+    .game-features-page {
+      min-height: 0;
+      background: transparent;
+      padding: 0;
+    }
+    .game-features-page > .feedback-section:empty,
+    .game-features-page > .page-header {
+      display: none;
+    }
+    .features-grid-section,
+    .features-grid-section > .container {
+      padding: 0;
+      margin: 0;
+      width: 100%;
+      max-width: 100%;
+    }
+    .features-grid-section .game-status-container {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 10px;
+      gap: 10px;
+      overflow: visible;
+    }
+    .game-status-container > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+    .club-warrank-card .arco-picker {
+      width: 140px;
+      min-height: 40px;
+    }
+    .club-warrank-card .arco-picker svg {
+      width: 16px;
+      height: 16px;
+    }
+    .legion-war-statistics-container,
+    .legion-war-statistics-card {
+      height: auto;
+      min-height: 0;
+      overflow: auto;
+      max-width: 100%;
+    }
+    :is(.admin-users-page, .club-car-page, .revive-stats-page)
+      .table-scroll
+      table {
+      display: block;
+      min-width: 0;
+      width: 100%;
+      table-layout: auto;
+      thead {
+        display: none;
+      }
+      tbody {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+      }
+      tr {
+        display: block;
+        border: 1px solid var(--border-light);
+        border-radius: 13px;
+        overflow: hidden;
+      }
+      td {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 9px 12px;
+        width: 100%;
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+      td::before {
+        content: attr(data-mobile-label);
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+      td:not([data-mobile-label])::before {
+        display: none;
+      }
+      td > * {
+        max-width: 100%;
+        overflow-x: auto;
+      }
+    }
+    .m-identity {
+      font-size: 13px;
+      background: var(--bg-primary);
+      border-radius: 12px;
+    }
+    .m-identity summary {
+      line-height: 44px;
+      padding: 0 13px;
+      color: var(--m-accent);
+    }
+    .m-shortcuts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .m-shortcuts button {
+      min-height: 44px;
+      background: var(--bg-primary);
+      color: var(--text-secondary);
+      border-radius: 10px;
+      padding: 0 10px;
+      font-size: 13px;
+    }
+    .m-shortcuts .picked {
+      background: #1d5bce;
+      color: white;
+    }
+    .section-tabs,
+    .status-card,
+    .n-card {
+      border-radius: 15px;
+    }
+    .status-card {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      padding: 13px;
+      overflow-wrap: anywhere;
+    }
+    .status-card .card-header {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .section-tabs .n-tabs-tab,
+    .mobile-sub-tab {
+      min-height: 44px;
+    }
+    .warrank-full-container {
+      height: auto;
+      min-height: 0;
+      overflow: visible;
+    }
+    .warrank-full-container > .legion-war-map-container {
+      height: 80dvh;
+      min-height: 480px;
+    }
+    .club-month-battle-records-container,
+    .club-month-battle-records-card,
+    .club-warrank-container,
+    .club-warrank-card,
+    .records-container,
+    .battle-records-content,
+    .records-wrapper,
+    .club-warrank-card > .table-content:not(.salt-image-exporting) {
+      height: auto;
+      min-height: 0;
+      max-height: none;
+      min-width: 0;
+      max-width: 100%;
+      padding: 4px;
+      overflow: auto;
+    }
+    .warrank-full-container
+      :is(
+        .header-section,
+        .function-section,
+        .function-left,
+        .function-right,
+        .export-options,
+        .stats-section,
+        .header-left
+      ),
+    .camp-challenge-container .toolbar,
+    .apex-challenge-container .toolbar,
+    .toolbar .left,
+    .toolbar .right,
+    .season-banner,
+    .view-tabs-container {
+      flex-wrap: wrap;
+      gap: 8px;
+      max-width: 100%;
+      min-width: 0;
+      height: auto;
+    }
+    .camp-main-tabs .tab-item-content .n-icon {
+      display: none;
+    }
+    .camp-main-tabs .tab-item-content {
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    .camp-main-tabs .n-tabs-tab {
+      padding-inline: 4px;
+    }
+    .club-month-battle-records-card .header-actions,
+    .club-month-battle-records-card .stats-header {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .club-month-battle-records-card .stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .records-wrapper:not(.export-desktop) {
+      overflow-x: auto;
+    }
+    .club-warrank-card [data-export-root]:not(.export-desktop) {
+      min-width: 0 !important;
+      width: 100% !important;
+      padding: 0;
+      .table-container {
+        height: auto;
+        min-width: 0;
+        overflow: visible;
+      }
+      .table-header {
+        display: none;
+      }
+      .table-row {
+        display: flex !important;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0 !important;
+        width: 100% !important;
+        padding: 12px;
+        height: auto !important;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        margin: 8px 0;
+        border-radius: 14px;
+        border: 1px solid var(--border-light);
+      }
+      .table-cell {
+        min-width: 0 !important;
+        max-width: 100%;
+        width: auto !important;
+        flex: auto !important;
+        padding: 0;
+        overflow-wrap: anywhere;
+        white-space: normal;
+        text-align: left;
+        font-size: 13px;
+      }
+      .table-cell.name {
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .table-cell.power::before {
+        content: "战力 ";
+      }
+      .table-cell.server::before {
+        content: "区服 ";
+      }
+      .table-cell.red-quench::before {
+        content: "红淬 ";
+      }
+      .table-cell.level::before {
+        content: "等级 ";
+      }
+      .table-cell.role-id::before {
+        content: "ID ";
+      }
+      .announcement {
+        flex-basis: 100% !important;
+      }
+    }
+    [data-export-root="rank-export"]:not(.export-desktop) .score::before {
+      content: "关卡 ";
+    }
+    .club-warrank-card
+      .table-content:not(.salt-image-exporting, .export-desktop)
+      :is(.announcement-section, .alliance-tabs-section, .table-container) {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .club-warrank-card
+      .table-content:not(.salt-image-exporting)
+      .alliance-tabs-section {
+      overflow-x: auto;
+      justify-content: flex-start;
+    }
+    .club-warrank-card .table-content:not(.salt-image-exporting) .alliance-tab {
+      flex: none;
+    }
+    .club-warrank-card .table-content:has(.m-rows),
+    .club-warrank-card .table-container:has(.m-rows) {
+      flex: none;
+    }
+    .legion-war-statistics-card .table-content:has(.m-rows) {
+      height: auto;
+      overflow: visible;
+    }
+    .records-container:has(.m-report),
+    .club-month-battle-records-card:has(.m-report),
+    .battle-records-content {
+      display: block;
+      height: auto;
+      min-height: 0;
+      overflow-x: auto;
+    }
+    .table-content:not(.salt-image-exporting) .m-full-table {
+      display: none;
+    }
+    .salt-image-exporting .m-rows,
+    .exporting-image .m-peach {
+      display: none;
+    }
+    .table-content:has(.m-rows):not(.salt-image-exporting) .table-container,
+    .members:has(.m-rows) {
+      height: auto;
+      max-height: none;
+      overflow: visible;
+    }
+    .peach-info-card:not(.exporting-image) {
+      background: transparent;
+      max-width: 100%;
+      padding: 0;
+      overflow: visible;
+      height: auto;
+      min-height: 0;
+      .main-title,
+      .members-data-table,
+      .lineup-stats {
+        display: none;
+      }
+      .toolbar {
+        padding: 0;
+        gap: 5px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      .toolbar .left .title {
+        display: none;
+      }
+      .toolbar .right {
+        display: flex;
+        gap: 5px;
+      }
+      .toolbar .right .action-btn {
+        margin: 0 !important;
+      }
+      .toolbar .n-button,
+      .peach-date-tag {
+        min-height: 40px;
+      }
+      .members-table {
+        display: block;
+        margin: 0;
+        overflow: visible;
+      }
+      .table-title {
+        color: var(--text-primary);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        font-size: 15px;
+        gap: 2px;
+      }
+      .header-section {
+        padding: 12px 7px;
+        background: var(--m-banner);
+        border: none;
+        border-radius: 16px;
+        margin-bottom: 15px;
+      }
+      .club-vs-container {
+        grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
+        margin: 0;
+      }
+      .club-info,
+      .club-details,
+      .club-name-row {
+        width: 100%;
+        min-width: 0;
+        min-height: 0;
+        clip-path: none;
+        height: auto;
+        transform: none;
+        padding: 0;
+        margin: 0;
+        background: none;
+        flex-wrap: wrap;
+        justify-content: center;
+        text-align: center;
+      }
+      .club-info::before,
+      .club-info::after,
+      .club-announce-text {
+        display: none;
+      }
+      .club-server,
+      .club-name,
+      .club-stats {
+        color: white;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 12px;
+        line-height: 1.6;
+      }
+      .club-name {
+        font-size: 15px;
+      }
+      .vs-badge {
+        width: 30px;
+        font-size: 17px;
+        background: none;
+      }
+    }
+    .camp-challenge-container,
+    .apex-challenge-container {
+      padding: 5px;
+      min-height: 0;
+    }
+    .camp-challenge-container
+      :is(
+        .toolbar,
+        .club-name-row,
+        .map-toolbar,
+        .metrics-grid,
+        .table-header,
+        .view-tabs-container,
+        .sort-controls
+      ) {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .camp-challenge-container :is(.club-info, .club-details, .club-name-row) {
+      min-width: 0;
+      padding: 5px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .stage-timeline,
+    .view-tabs-container,
+    .camp-challenge-container .n-radio-group {
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    .batch-daily-tasks {
+      height: auto;
+      overflow: visible;
+      padding: 12px 12px 86px;
+    }
+    .batch-daily-tasks .page-header {
+      display: block !important;
+      margin-bottom: 10px;
+    }
+    .batch-daily-tasks .page-header > div:first-child,
+    .batch-daily-tasks
+      .page-header
+      > div:last-child
+      > .n-button:nth-child(-n + 2) {
+      display: none !important;
+    }
+    .batch-daily-tasks .page-header > div:last-child {
+      padding: 0 !important;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    .batch-daily-tasks .sort-buttons .n-button-group {
+      flex-wrap: wrap;
+    }
+    .batch-daily-tasks .token-row,
+    .batch-daily-tasks .token-item {
+      flex-wrap: wrap;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .batch-daily-tasks .n-checkbox {
+      min-height: 42px;
+      align-items: center;
+    }
+    .m-account-summary {
+      background: var(--m-banner);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 18px;
+      border-radius: 15px;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    .m-batch-tools .n-tab-pane > .n-space {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px !important;
+    }
+    .m-batch-tools .n-tab-pane > .n-space > div {
+      min-width: 0;
+    }
+    .m-batch-tools .n-tab-pane .n-button {
+      width: 100%;
+      min-height: 48px;
+      height: auto;
+      white-space: normal;
+      padding: 8px 4px;
+    }
+    .m-batch-tools .n-button__content {
+      white-space: normal;
+      line-height: 1.45;
+    }
+    .m-target {
+      outline: 2px solid var(--m-accent);
+      outline-offset: 1px;
+    }
+    .m-batch-bar {
+      position: fixed;
+      bottom: var(--m-bar);
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 119;
+      padding: 10px 14px;
+      background: var(--bg-primary);
+      border-top: 1px solid var(--border-light);
+      box-shadow: 0 -5px 16px #1129520d;
+    }
+    .m-batch-bar > div {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+    }
+    .m-batch-bar small {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 11px;
+    }
+    .m-batch-bar > button:not(.n-button) {
+      color: var(--m-accent);
+      background: none;
+      min-height: 44px;
+    }
+    .m-batch-bar .n-button {
+      min-height: 44px;
+      border-radius: 12px;
+    }
+    .batch-daily-tasks .log-header-controls {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .batch-daily-tasks .log-container {
+      height: 48dvh;
+      min-height: 220px;
+    }
+    .server-tasks-page,
+    .club-camp-page,
+    .pushing-levels-page,
+    .club-car-page,
+    .admin-users-page,
+    .revive-stats-page,
+    .club-car-monitor-page,
+    .token-import-page {
+      padding: 12px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    :is(
+      .server-tasks-page,
+      .club-camp-page,
+      .pushing-levels-page,
+      .club-car-page,
+      .admin-users-page,
+      .revive-stats-page,
+      .club-car-monitor-page,
+      .token-import-page,
+      .batch-daily-tasks
+    ) {
+      :is(
+        .page-header,
+        .pl-header,
+        .pl-header-actions,
+        .task-header,
+        .task-actions,
+        .task-info,
+        .control-row,
+        .account-toolbar,
+        .header-actions,
+        .section-header,
+        .n-card-header,
+        .n-card-header__extra,
+        .monitor-hero,
+        .stats-header
+      ) {
+        flex-wrap: wrap;
+        gap: 8px;
+        max-width: 100%;
+        min-width: 0;
+      }
+      .n-card > .n-card__content,
+      .n-card > .n-card-header {
+        padding: 12px;
+      }
+      .n-button {
+        min-height: 40px;
+      }
+      .n-card-header__main,
+      .n-card__content {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .n-card__content {
+        overflow-x: auto;
+      }
+      .task-list,
+      .running-section,
+      .tokens-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .club-info-grid,
+      .token-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .pushing-levels-page {
+      height: auto;
+      overflow: visible;
+    }
+    .server-tasks-page .page-header h2 {
+      display: none;
+    }
+  }
+  .m-drawer {
+    border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .m-choice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 50px;
+    border-bottom: 1px solid var(--border-light);
+    background: none;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+  .m-choice span {
+    color: var(--m-accent);
+  }
+  body:has(.m-shell) .n-modal {
+    min-width: 0 !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: 92dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  body:has(.m-shell)
+    .n-modal
+    :is(
+      .result-header,
+      .result-summary,
+      .action-section,
+      .progress-stats,
+      .player-info-main,
+      .fight-count-container,
+      .n-card-header
+    ) {
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+  body:has(.m-shell) .n-modal .n-card__content {
+    padding: 12px;
+    overflow: auto;
+  }
+  body:has(.m-shell) .n-modal .n-card__footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg-primary);
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 768px) {
+  body:has(.m-shell) .n-modal {
+    &:has(.player-info-content, .hero-modal-content) {
+      --n-padding-left: 12px !important;
+      --n-padding-right: 12px !important;
+      .n-card__content {
+        padding: 0 12px 12px !important;
+      }
+      .hero-modal-avatar img {
+        width: 64px;
+        height: 64px;
+      }
+      .hero-modal-header {
+        flex-direction: row;
+        padding-bottom: 10px;
+        margin-bottom: 12px;
+      }
+      .hero-modal-basic {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+    .player-info-content {
+      padding: 0;
+      overflow-wrap: anywhere;
+      .player-info-main,
+      .role-summary {
+        align-items: flex-start;
+        flex-wrap: nowrap;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .player-info-detail,
+      .role-detail,
+      .hero-info,
+      .side-info {
+        min-width: 0;
+        flex: 1;
+      }
+      .player-info-detail p,
+      .summary-row {
+        font-size: 13px;
+        line-height: 1.6;
+        gap: 4px 10px;
+      }
+      .action-section:has(.fight-count-container) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin: 12px 0;
+        > div:first-child:not(.fight-count-container) {
+          display: contents !important;
+        }
+        .fight-count-container {
+          grid-column: 1/-1;
+          gap: 6px;
+          margin: 0;
+        }
+        .fight-count-input {
+          flex: 1;
+          min-width: 72px;
+          max-width: 120px;
+          --n-height: 42px !important;
+        }
+        input {
+          font-size: 16px;
+        }
+        button {
+          min-height: 42px;
+          margin: 0 !important;
+          border-radius: 10px;
+        }
+      }
+      .hero-list {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      .hero-item {
+        min-width: 0;
+        padding: 10px;
+        gap: 10px;
+        border-radius: 12px;
+      }
+      .hero-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 9px;
+        white-space: normal;
+      }
+      .fight-result,
+      .fight-progress {
+        padding: 10px;
+        margin: 10px 0;
+      }
+      .result-summary {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        font-size: 12px;
+      }
+      .summary-item {
+        padding: 0;
+        flex-wrap: wrap;
+        white-space: normal;
+      }
+      .battle-result-item {
+        padding: 10px;
+      }
+      .battle-details {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+      }
+      .battle-vs {
+        display: none;
+      }
+      .battle-side {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 8px;
+        text-align: left;
+      }
+      .battle-side .side-info {
+        text-align: left;
+        align-items: flex-start;
+      }
+    }
+    .hero-modal-header,
+    .hero-modal-stats,
+    .hero-modal-details .n-space {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .hero-modal-content,
+    .hero-modal-details {
+      min-width: 0;
+      padding: 0;
+      overflow-wrap: anywhere;
+    }
+    .hero-modal-details .n-descriptions-table-row {
+      display: grid;
+      grid-template-columns: minmax(88px, 35%) minmax(0, 1fr);
+    }
+    .hero-modal-details :is(td, th) {
+      width: auto !important;
+      padding: 8px !important;
+      white-space: normal;
+    }
+  }
+}

@@ -9,7 +9,7 @@ import {
 } from '../services/scheduledTaskService.js'
 import { scheduler } from '../services/taskScheduler.js'
 
-const allowedSelectedTasks = new Set(['startBatch', 'climbTower'])
+const allowedSelectedTasks = new Set(['startBatch', 'climbTower', 'batchUseAndMergeItems'])
 const sanitizeSelectedTasks = (selectedTasks) => (Array.isArray(selectedTasks) ? selectedTasks.filter(task => allowedSelectedTasks.has(task)) : [])
 const normalizeRunTimes = (value) => {
   const values = Array.isArray(value) ? value : (value ? [value] : [])

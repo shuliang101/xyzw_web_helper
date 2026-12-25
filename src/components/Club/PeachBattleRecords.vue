@@ -74,7 +74,8 @@
       </div>
     </div>
 
-    <div class="battle-records-content">
+    <BattleSummary v-if="mobileSummary && !loading && battleRecords?.ownClub && battleRecords?.opponentClub" :battle="battleRecords" :title="queryDate" />
+      <div class="battle-records-content">
       <!-- 加载状态 -->
       <div v-if="loading" class="loading-state">
         <n-spin size="large">
@@ -771,6 +772,9 @@
 </template>
 
 <script setup>
+import BattleSummary from '@/mobile/BattleSummary.vue'
+import {usePhone} from '@/mobile/catalog'
+const mobileSummary=usePhone()
 import { ref, computed, onMounted, watch } from 'vue'
 import { useMessage, NCheckboxGroup, NCheckbox, NRadioGroup, NRadioButton } from 'naive-ui'
 import { useTokenStore } from '@/stores/tokenStore'

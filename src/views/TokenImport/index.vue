@@ -22,6 +22,21 @@
         {{ rateLimitMessage }}
       </n-alert>
 
+      <n-modal v-model:show="showMulti" preset="card" title="多账号游戏"
+        style="width:min(460px,94vw)" :closable="!openingMulti" :mask-closable="!openingMulti" :close-on-esc="!openingMulti">
+        <n-space vertical :size="16">
+          <n-select v-model:value="multiIds" multiple filterable clearable placeholder="选择游戏账号"
+            :disabled="openingMulti" :options="multiOptions" :max-tag-count="4" />
+          <n-text depth="3">每个账号独立运行。多开会增加内存占用，手机建议先开两个窗口。</n-text>
+          <n-space justify="space-between">
+            <n-button :disabled="openingMulti" @click="multiIds = multiOptions.map(item => item.value)">全选当前列表</n-button>
+            <n-button type="primary" :loading="openingMulti" :disabled="!multiIds.length" @click="openMulti">
+              打开 {{ multiIds.length }} 个窗口
+            </n-button>
+          </n-space>
+        </n-space>
+      </n-modal>
+
       <!-- Token导入区域 -->
       <a-modal
         class="token-import-modal"
@@ -131,6 +146,7 @@
           </n-button-group>
         </n-space>
         <div class="header-actions">
+            <n-button type="primary" @click="showMulti = true">多账号游戏</n-button>
             <n-button
               v-if="!showImportForm"
               type="primary"
@@ -690,13 +706,13 @@ import {
 } from "@vicons/ionicons5";
 import { NIcon, NAlert, useDialog, useMessage } from "naive-ui";
 import { h, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
+import { prepareMultiGameLaunch, clearMultiGameLaunch, convertBinToLx } from "@/utils/gameLauncher";
 import { useAuthStore } from "@/stores/auth";
 import api from "@/api";
 import { transformToken, scheduleAuthUserRequest } from "@/utils/token";
 import { $emit } from "@/stores/events/index.ts";
 import useIndexedDB from "@/hooks/useIndexedDB";
-import lz4 from "lz4js";
 const { getArrayBuffer, storeArrayBuffer, deleteArrayBuffer, clearAll } =
   useIndexedDB();
 // 接收路由参数
@@ -1916,67 +1932,39 @@ const formatTime = (timestamp) => {
   return new Date(timestamp).toLocaleString("zh-CN");
 };
 
-// ============ BIN 格式转换（来自 convertBin.mjs） ============
-
-function extractKey(bytes) {
-  return (
-    (((bytes[2] >> 6) & 1) << 7) |
-    (((bytes[2] >> 4) & 1) << 6) |
-    (((bytes[2] >> 2) & 1) << 5) |
-    ((bytes[2] & 1) << 4) |
-    (((bytes[3] >> 6) & 1) << 3) |
-    (((bytes[3] >> 4) & 1) << 2) |
-    (((bytes[3] >> 2) & 1) << 1) |
-    (bytes[3] & 1)
-  );
-}
-
-function encodeKey(bytes, r) {
-  bytes[2] =
-    (bytes[2] & 0b10101010) |
-    (((r >> 7) & 1) << 6) |
-    (((r >> 6) & 1) << 4) |
-    (((r >> 5) & 1) << 2) |
-    ((r >> 4) & 1);
-  bytes[3] =
-    (bytes[3] & 0b10101010) |
-    (((r >> 3) & 1) << 6) |
-    (((r >> 2) & 1) << 4) |
-    (((r >> 1) & 1) << 2) |
-    (r & 1);
-}
-
-function xDecrypt(buf) {
-  const e = new Uint8Array(buf);
-  const t = extractKey(e);
-  const out = new Uint8Array(e);
-  for (let n = out.length; --n >= 4; ) out[n] ^= t;
-  return out.subarray(4);
-}
-
-function lxEncrypt(plain) {
-  const compressed = lz4.compress(plain);
-  const out = new Uint8Array(compressed.length);
-  out.set(compressed);
-  const r = 2 + ~~(Math.random() * 248);
-  for (let n = Math.min(out.length, 100); --n >= 0; ) out[n] ^= r;
-  out[0] = 112; // 'p'
-  out[1] = 108; // 'l'
-  encodeKey(out, r);
-  return out;
-}
-
-function convertBinToLx(buf) {
-  const e = new Uint8Array(buf);
-  // 已经是 lx 格式
-  if (e.length > 4 && e[0] === 112 && e[1] === 108) return e;
-  // x 格式，转换为 lx
-  if (e.length > 4 && e[0] === 112 && e[1] === 120) {
-    const plain = xDecrypt(e);
-    return lxEncrypt(plain);
+const route = useRoute();
+const showMulti = ref(route.query.multi === '1');
+watch(() => route.query.multi, value => { if (value === '1') showMulti.value = true });
+watch(showMulti, visible => {
+  if (!visible && route.query.multi === '1') router.replace({ query: { ...route.query, multi: undefined } });
+});
+const openingMulti = ref(false);
+const multiIds = ref([]);
+const multiOptions = computed(() => sortedTokens.value.map(t => ({
+  value: t.id, label: [t.name, t.server, t.remark].filter(Boolean).join(' · '),
+})));
+async function openMulti() {
+  if (openingMulti.value) return;
+  const accounts = sortedTokens.value.filter(t => multiIds.value.includes(t.id));
+  if (!accounts.length) return message.warning('请选择当前列表中的账号');
+  openingMulti.value = true;
+  const byId = new Map(accounts.map(account => [account.id, account]));
+  try {
+    const storage = { localStorage: window.localStorage, sessionStorage: window.sessionStorage };
+    const { launch } = await prepareMultiGameLaunch({
+      ...storage, tokens: accounts,
+      getArrayBuffer: id => tokenStore.getTokenBinBuffer(byId.get(id)),
+    });
+    if (!launch.sessions.length) {
+      clearMultiGameLaunch(storage);
+      return message.warning('所选账号均无法读取有效的 BIN，请检查账号数据');
+    }
+    if (await router.push('/game-multi')) clearMultiGameLaunch(storage);
+  } catch (error) {
+    message.error('多开失败，请检查账号数据和浏览器存储空间');
+  } finally {
+    openingMulti.value = false;
   }
-  // 其他格式原样返回
-  return e;
 }
 
 const openGame = async () => {

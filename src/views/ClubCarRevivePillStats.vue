@@ -96,13 +96,13 @@
               </thead>
               <tbody>
                 <tr v-for="member in memberSummaries" :key="member.roleId">
-                  <td>{{ member.name }}</td>
-                  <td>{{ member.roleId }}</td>
-                  <td>{{ formatNumber(member.firstCount) }}</td>
-                  <td>{{ formatNumber(member.latestCount) }}</td>
-                  <td :class="changeClass(member.change)">{{ signedNumber(member.change) }}</td>
-                  <td>{{ formatDateTime(member.latestSampledAt) }}</td>
-                  <td>
+                  <td data-mobile-label="成员">{{ member.name }}</td>
+                  <td data-mobile-label="角色 ID">{{ member.roleId }}</td>
+                  <td data-mobile-label="期初">{{ formatNumber(member.firstCount) }}</td>
+                  <td data-mobile-label="最新">{{ formatNumber(member.latestCount) }}</td>
+                  <td data-mobile-label="变化" :class="changeClass(member.change)">{{ signedNumber(member.change) }}</td>
+                  <td data-mobile-label="最后采样">{{ formatDateTime(member.latestSampledAt) }}</td>
+                  <td data-mobile-label="每周趋势">
                     <div class="sparkline">
                       <div
                         v-for="point in member.weeklyPoints"

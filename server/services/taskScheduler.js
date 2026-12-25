@@ -5,6 +5,7 @@
 import cron from 'node-cron'
 import { getAllEnabledTasks, updateLastRun, createRunLog, updateRunLog } from './scheduledTaskService.js'
 import { GameWebSocketClient, buildGameWsUrl, transformBinToToken } from '../utils/gameWebSocket.js'
+import { isWeirdTowerOpen } from '../shared/weirdTower.js'
 import { ServerDailyTaskRunner } from './taskExecutorService.js'
 import { getBinById } from './binService.js'
 import { getClubCampConfig } from './clubCampService.js'
@@ -19,7 +20,7 @@ const formatShanghaiTime = (date = new Date()) => new Intl.DateTimeFormat('zh-CN
   hourCycle: 'h23',
 }).format(date)
 
-const allowedTaskNames = new Set(['startBatch', 'climbTower'])
+const allowedTaskNames = new Set(['startBatch', 'climbTower', 'batchUseAndMergeItems'])
 
 class TaskScheduler {
   constructor() {
@@ -144,7 +145,7 @@ class TaskScheduler {
       tasksToRun.push('startBatch')
     }
 
-    for (const binId of binIds) {
+    for (const binId of new Set(binIds)) {
       const bin = getBinById(userId, binId)
       if (!bin) {
         console.warn(`[Scheduler] bin ${binId} 不存在或无权限，跳过`)
@@ -154,6 +155,10 @@ class TaskScheduler {
       const logId = createRunLog(task.id, userId, String(binId))
       const logs = []
 
+      if (tasksToRun.every(name => name === 'batchUseAndMergeItems') && !isWeirdTowerOpen()) {
+        updateRunLog(logId, 'success', [{ time: formatShanghaiTime(), message: '不在怪异塔开放时间，已跳过', type: 'info' }])
+        continue
+      }
       let wsClient = null
       try {
         console.log(`[Scheduler] 登录角色: ${bin.originalName} (bin ${binId})`)
@@ -177,7 +182,11 @@ class TaskScheduler {
         runner = new ServerDailyTaskRunner(wsClient, taskSettings || {})
         await wsClient.connect()
 
-        for (const taskName of tasksToRun) {
+        for (const taskName of new Set(tasksToRun)) {
+          if (taskName === 'batchUseAndMergeItems' && !isWeirdTowerOpen()) {
+            callbacks.onLog({ time: formatShanghaiTime(), message: '不在怪异塔开放时间，已跳过', type: 'info' })
+            continue
+          }
           await runner.runByName(taskName, callbacks)
         }
 

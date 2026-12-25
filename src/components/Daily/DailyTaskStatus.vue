@@ -180,6 +180,10 @@
               <span class="switch-label">黑市购买物品</span>
               <n-switch v-model:value="settings.blackMarketPurchase" />
             </div>
+            <div class="switch-row">
+              <span class="switch-label">有赛事时自动预约</span>
+              <n-switch v-model:value="settings.appointEvent" />
+            </div>
 
             <div class="switch-row">
               <span class="switch-label">付费招募</span>

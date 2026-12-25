@@ -3,9 +3,9 @@
     <!-- 顶部操作工具栏 -->
     <div class="toolbar">
       <div class="left">
-        <n-tag :type="isMatchDay ? 'success' : 'info'" round size="small">
+        <NTag :type="isMatchDay ? 'success' : 'info'" round size="small">
           {{ scheduleText }}
-        </n-tag>
+        </NTag>
         <span class="match-title">营地挑战（30人俱乐部对决）</span>
         <n-radio-group
           v-model:value="selectedSide"
@@ -17,7 +17,7 @@
         </n-radio-group>
       </div>
       <div class="right">
-        <n-button
+        <NButton
           size="small"
           :disabled="currentMemberList.length === 0 || exporting"
           :loading="exporting"
@@ -28,9 +28,9 @@
             <n-icon><CopyOutline /></n-icon>
           </template>
           导出长图
-        </n-button>
+        </NButton>
 
-        <n-button
+        <NButton
           size="small"
           :disabled="loading"
           :loading="loading"
@@ -41,7 +41,7 @@
             <n-icon><RefreshOutline /></n-icon>
           </template>
           刷新战况
-        </n-button>
+        </NButton>
       </div>
     </div>
 
@@ -63,10 +63,10 @@
                   ? `${battleInfo.ownClub.serverId}服`
                   : "本服"
               }}</span>
-              <n-avatar
+              <NAvatar
                 round
                 :size="36"
-                :src="battleInfo.ownClub.logo || '/icons/xiaoyugan.png'"
+                :src="battleInfo.ownClub.logo || '/icons/logo.png'"
                 class="club-logo-inline"
               />
               <span class="club-name own-name">{{
@@ -89,9 +89,9 @@
             <span class="vs-v">V</span><span class="vs-s">S</span>
           </div>
           <div class="rank-badge-text">
-            <n-tag type="warning" size="small" round :bordered="false">
+            <NTag type="warning" size="small" round :bordered="false">
               {{ rankText }}
-            </n-tag>
+            </NTag>
           </div>
         </div>
 
@@ -110,10 +110,10 @@
                   ? `${battleInfo.opponentClub.serverId}服`
                   : "跨服"
               }}</span>
-              <n-avatar
+              <NAvatar
                 round
                 :size="36"
-                :src="battleInfo.opponentClub.logo || '/icons/xiaoyugan.png'"
+                :src="battleInfo.opponentClub.logo || '/icons/logo.png'"
                 class="club-logo-inline"
               />
               <span class="club-name opp-name">{{
@@ -142,7 +142,7 @@
             <div class="panel-title-group">
               <n-icon class="panel-icon"><CalendarOutline /></n-icon>
               <span class="panel-title">当周对战信息</span>
-              <n-tag
+              <NTag
                 size="tiny"
                 type="info"
                 round
@@ -150,7 +150,7 @@
                 class="cycle-tag"
               >
                 周更新制 · 第 {{ weeklyStats.phase }} 期
-              </n-tag>
+              </NTag>
             </div>
             <div class="panel-subtitle">
               周期: {{ weeklyStats.cycleRange }} (每周一刷新重置)
@@ -175,12 +175,12 @@
               <div class="metric-value personal-score">
                 {{ weeklyStats.personalScore
                 }}<span class="metric-unit">分</span>
-                <n-tag
+                <NTag
                   size="tiny"
                   type="warning"
                   :bordered="false"
                   class="level-tag"
-                  >Lv.{{ weeklyStats.personalLevel }}</n-tag
+                  >Lv.{{ weeklyStats.personalLevel }}</NTag
                 >
               </div>
             </div>
@@ -220,14 +220,14 @@
             <div class="panel-title-group">
               <n-icon class="panel-icon flame"><FlameOutline /></n-icon>
               <span class="panel-title">当天公会对战信息</span>
-              <n-tag
+              <NTag
                 size="tiny"
                 :type="isMatchDay ? 'success' : 'default'"
                 round
                 :bordered="false"
               >
                 {{ isMatchDay ? "今日交战中" : "非排位日" }}
-              </n-tag>
+              </NTag>
             </div>
             <div class="panel-subtitle">
               今日对决对手:
@@ -312,25 +312,25 @@
         <n-tab name="battleMap">
           <div class="tab-item-content">
             <n-icon><ShieldOutline /></n-icon>
-            <span>⚔️ 今日据点沙盘 (击破图表)</span>
+            <span>{{ useCards ? '据点' : '⚔️ 今日据点沙盘 (击破图表)' }}</span>
           </div>
         </n-tab>
         <n-tab name="todayDetails">
           <div class="tab-item-content">
             <n-icon><FlameOutline /></n-icon>
-            <span>🎯 今日公会对战详细 (催刀督战)</span>
+            <span>{{ useCards ? '今日' : '🎯 今日公会对战详细 (催刀督战)' }}</span>
           </div>
         </n-tab>
         <n-tab name="weekRoster">
           <div class="tab-item-content">
             <n-icon><TrophyOutline /></n-icon>
-            <span>📊 当周全员战绩 & 排位天梯</span>
+            <span>{{ useCards ? '天梯' : '📊 当周全员战绩 & 排位天梯' }}</span>
           </div>
         </n-tab>
         <n-tab name="lineupTable">
           <div class="tab-item-content">
             <n-icon><StatsChartOutline /></n-icon>
-            <span>🥋 详细武将布阵大表</span>
+            <span>{{ useCards ? '阵容' : '🥋 详细武将布阵大表' }}</span>
           </div>
         </n-tab>
       </n-tabs>
@@ -370,120 +370,263 @@
             </span>
           </div>
           <div class="map-metrics-summary">
-            <n-tag type="info" size="small" round :bordered="false">
-              总据点: {{ mapStats.total }}
-            </n-tag>
-            <n-tag type="success" size="small" round :bordered="false">
-              坚守存活: {{ mapStats.aliveCount }} 人
-            </n-tag>
-            <n-tag type="error" size="small" round :bordered="false">
-              已被击破: {{ mapStats.defeatedCount }} 人 ({{
+            <NTag round size="small" type="info" :bordered="false">
+              {{ positionsConfirmed ? "已布阵" : "已获取" }}:
+              {{ mapStats.total }}/{{ CAMP_SLOT_COUNT }}
+            </NTag>
+            <NTag round size="small" :bordered="false">
+              空位: {{ mapStats.emptyCount ?? "待核实" }}
+            </NTag>
+            <NTag round size="small" type="success" :bordered="false">
+              坚守: {{ mapStats.aliveCount }} 据点
+            </NTag>
+            <NTag round size="small" type="error" :bordered="false">
+              已被击破: {{ mapStats.defeatedCount }} 据点 ({{
                 mapStats.defeatedRate
               }}%)
-            </n-tag>
+            </NTag>
           </div>
           <div class="map-filters-group">
-            <n-radio-group v-model:value="mapFilter" size="small">
-              <n-radio-button value="all"
-                >全部 ({{ mapStats.total }})</n-radio-button
-              >
-              <n-radio-button value="alive"
-                >🛡️ 仅坚守 ({{ mapStats.aliveCount }})</n-radio-button
-              >
-              <n-radio-button value="defeated"
-                >💥 仅击破 ({{ mapStats.defeatedCount }})</n-radio-button
-              >
+            <n-radio-group size="small" v-model:value="mapFilter">
+              <n-radio-button value="all">
+                全部位置 ({{ CAMP_SLOT_COUNT }})
+              </n-radio-button>
+              <n-radio-button value="alive">
+                🛡️ 突出坚守 ({{ mapStats.aliveCount }})
+              </n-radio-button>
+              <n-radio-button value="defeated">
+                💥 突出击破 ({{ mapStats.defeatedCount }})
+              </n-radio-button>
             </n-radio-group>
-            <n-select
-              v-model:value="mapSort"
-              :options="mapSortOptions"
-              size="small"
-              style="width: 175px; margin-left: 8px"
-            />
           </div>
         </div>
 
-        <!-- 30 人据点卡片网格 -->
-        <div class="fortress-grid">
-          <div
-            v-for="item in displayMapList"
-            :key="'slot_' + item.slot + '_' + item.id + '_' + (item.mirror ? 'mirror' : 'real')"
-            class="fortress-card"
-            :class="{
-              'is-defeated': item.defeated,
-              'is-alive': !item.defeated,
-              'is-mirror': item.mirror,
-            }"
-            @click="openDuelModal(item)"
-          >
-            <!-- 卡片顶部据点编号与状态印章 -->
-            <div class="card-header-bar">
-              <span class="slot-badge">
-                #{{ item.slot || "?" }} 据点
-                <n-tag
-                  v-if="item.mirror"
-                  size="tiny"
-                  type="warning"
-                  round
-                  :bordered="false"
-                  style="margin-left: 4px; transform: scale(0.9); transform-origin: left center;"
-                >
-                  镜像
-                </n-tag>
-              </span>
-              <div class="stamp-wrapper">
-                <span v-if="item.defeated" class="stamp stamp-defeated"
-                  >💥 已攻破</span
-                >
-                <span v-else class="stamp stamp-alive">🛡️ 坚守中</span>
-              </div>
-            </div>
-
-            <!-- 卡片中间：头像与基本信息 -->
-            <div class="card-body">
-              <div class="avatar-box">
-                <n-avatar
-                  round
-                  :size="46"
-                  :src="item.headImg || '/icons/xiaoyugan.png'"
-                  class="fortress-avatar"
-                />
-                <n-tag
-                  v-if="item.redQuench > 0"
-                  size="tiny"
-                  round
-                  :bordered="false"
-                  class="red-quench-tag"
-                >
-                  {{ item.redQuench }}红
-                </n-tag>
-              </div>
-              <div class="member-detail">
-                <div class="member-name" :title="item.name">
-                  {{ item.name }}
-                  <span v-if="item.mirror" class="mirror-text" style="font-size: 11px; color: #f0a020; margin-left: 2px;">(镜像)</span>
+        <p class="map-layout-note">
+          按游戏位置排列，每个区域两排、每排五个据点。筛选时保留全部位置。
+          <span class="map-scroll-hint">窄屏可左右滑动查看完整五列。</span>
+        </p>
+        <div
+          aria-label="营地三区据点沙盘"
+          class="camp-regions-scroll"
+          tabindex="0"
+        >
+          <div class="camp-regions">
+            <section
+              v-for="region in mapRegions"
+              :key="region.id"
+              class="camp-region"
+              :aria-label="`${region.name}，${region.start}至${region.end}号据点`"
+              :class="`camp-region-${region.id}`"
+            >
+              <div class="region-header">
+                <div class="region-title">
+                  <span class="region-number">{{ region.label }}</span>
+                  <span class="region-name">{{ region.name }}</span>
+                  <span class="region-range"
+                    >#{{ region.start }}–{{ region.end }}</span
+                  >
                 </div>
-                <div class="member-power">{{ formatPower(item.power) }}</div>
-                <div class="member-lineup">
-                  <n-tag size="tiny" :bordered="false" type="info">
-                    {{ item.lineupType || "常规阵容" }}
-                  </n-tag>
+                <div
+                  class="region-progress"
+                  title="缺刀按成功攻击计算：困难 3 次、炼狱 4 次、击破 5 次；空位不计入统计。"
+                >
+                  <template v-if="positionsConfirmed">
+                    <span
+                      class="region-defeated-count"
+                      :class="{
+                        'is-complete':
+                          region.deployedCount > 0 &&
+                          region.defeatedCount === region.deployedCount,
+                      }"
+                    >
+                      已攻破
+                      <strong
+                        >{{ region.defeatedCount }} /
+                        {{ region.deployedCount }}</strong
+                      >
+                    </span>
+                    <template
+                      v-if="region.defeatedCount < region.deployedCount"
+                    >
+                      <template v-if="region.remainingAttacks">
+                        <span class="region-attacks-needed is-hard">
+                          全部困难缺
+                          <strong>{{ region.remainingAttacks.hard }}</strong> 刀
+                        </span>
+                        <span class="region-attacks-needed is-inferno">
+                          全部炼狱缺
+                          <strong>{{ region.remainingAttacks.inferno }}</strong>
+                          刀
+                        </span>
+                        <span class="region-attacks-needed is-defeat">
+                          全部击破缺
+                          <strong>{{ region.remainingAttacks.defeat }}</strong>
+                          刀
+                        </span>
+                      </template>
+                      <span v-else class="region-progress-pending"
+                        >缺刀数待核实</span
+                      >
+                    </template>
+                  </template>
+                  <span v-else class="region-progress-pending"
+                    >区域统计待核实</span
+                  >
+                </div>
+                <div class="region-summary">
+                  {{ positionsConfirmed ? "已布阵" : "位置待核实" }}
+                  <strong>{{ region.deployedCount }}/10</strong>
+                  <span
+                    >· 空位
+                    {{
+                      positionsConfirmed ? region.emptyCount : "待核实"
+                    }}</span
+                  >
                 </div>
               </div>
-            </div>
+              <div class="fortress-grid">
+                <template
+                  v-for="{ slot, member: item } in region.slots"
+                  :key="`${selectedSide}_${slot}`"
+                >
+                  <div
+                    v-if="item"
+                    class="fortress-card"
+                    role="button"
+                    tabindex="0"
+                    :aria-label="`查看 #${slot} 据点 ${item.name} 的战报`"
+                    :class="{
+                      'is-defeated': item.defeated,
+                      'is-alive': !item.defeated,
+                      'is-mirror': item.mirror,
+                      'is-muted': isMapMemberMuted(item),
+                    }"
+                    :data-slot="slot"
+                    @click="openDuelModal(item)"
+                    @keydown.enter.prevent="openDuelModal(item)"
+                    @keydown.space.prevent="openDuelModal(item)"
+                  >
+                    <div class="card-header-bar">
+                      <span class="slot-badge"
+                        >{{ positionsConfirmed ? "据点" : "参考位置" }} #{{
+                          slot
+                        }}</span
+                      >
+                      <div class="stamp-wrapper">
+                        <span v-if="item.defeated" class="stamp stamp-defeated"
+                          >💥 已攻破</span
+                        >
+                        <span v-else class="stamp stamp-alive">🛡️ 坚守中</span>
+                      </div>
+                    </div>
 
-            <!-- 卡片底部：交战统计与操作引导 -->
-            <div class="card-footer-bar">
-              <div class="combat-stat-text">
-                遭遇 <span class="num">{{ item.challengeCnt || 0 }}</span> 次 |
-                防守成功
-                <span class="num error">{{ item.failCnt || 0 }}</span>
-                次
+                    <div class="card-body">
+                      <div class="avatar-box">
+                        <NAvatar
+                          round
+                          class="fortress-avatar"
+                          :size="40"
+                          :src="item.headImg || '/icons/logo.png'"
+                        ></NAvatar>
+                        <NTag
+                          round
+                          class="red-quench-tag"
+                          size="tiny"
+                          :bordered="false"
+                          :class="{ 'is-pending': item.redQuench == null }"
+                          :title="
+                            item.redQuenchReason ||
+                            (item.lineupSource === 'role'
+                              ? '普通阵容红淬，供参考'
+                              : '营地布阵红淬')
+                          "
+                        >
+                          {{
+                            item.redQuench == null
+                              ? "待核实"
+                              : `${item.redQuench}红`
+                          }}
+                        </NTag>
+                      </div>
+                      <div class="member-detail">
+                        <div class="member-name" :title="item.name">
+                          {{ item.name }}
+                        </div>
+                        <div class="member-power">
+                          {{ formatPower(item.power) }}
+                        </div>
+                        <div class="member-lineup">
+                          <NTag
+                            v-if="item.mirror"
+                            size="tiny"
+                            type="warning"
+                            :bordered="false"
+                            >镜像</NTag
+                          >
+                          <NTag
+                            class="lineup-tag"
+                            size="tiny"
+                            :bordered="false"
+                            :title="
+                              item.lineupSource === 'unavailable'
+                                ? '布阵详情未获取'
+                                : item.lineupType
+                            "
+                            :type="
+                              item.lineupSource === 'unavailable'
+                                ? 'warning'
+                                : 'info'
+                            "
+                          >
+                            {{
+                              item.lineupSource === "unavailable"
+                                ? "布阵详情未获取"
+                                : item.lineupType
+                            }}
+                          </NTag>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      class="card-footer-bar"
+                      :class="getDefenseFooterClass(item)"
+                    >
+                      <div class="combat-stat-text">
+                        遭遇
+                        <span class="num">{{ item.challengeCnt ?? "—" }}</span>
+                        次 | 防守成功
+                        <span class="num error">{{ item.failCnt ?? "—" }}</span>
+                        次
+                      </div>
+                      <div class="card-action-hint"><span>战报流水</span></div>
+                    </div>
+                  </div>
+                  <div
+                    v-else
+                    class="fortress-card is-empty"
+                    :class="{ 'is-unknown': !positionsConfirmed }"
+                    :data-slot="slot"
+                  >
+                    <div class="card-header-bar">
+                      <span class="slot-badge"
+                        >{{ positionsConfirmed ? "据点" : "参考位置" }} #{{
+                          slot
+                        }}</span
+                      >
+                    </div>
+                    <div class="empty-slot-content">
+                      <span aria-hidden="true" class="empty-slot-symbol">{{
+                        positionsConfirmed ? "—" : "?"
+                      }}</span>
+                      <span>{{
+                        positionsConfirmed ? "未布阵" : "位置待核实"
+                      }}</span>
+                    </div>
+                  </div>
+                </template>
               </div>
-              <div class="card-action-hint">
-                <span>战报流水</span>
-              </div>
-            </div>
+            </section>
           </div>
         </div>
       </div>
@@ -499,10 +642,10 @@
             <!-- 我方公会 -->
             <div class="side-score-box own-score-box">
               <div class="club-title">
-                <n-avatar
+                <NAvatar
                   round
                   :size="28"
-                  :src="battleInfo.ownClub.logo || '/icons/xiaoyugan.png'"
+                  :src="battleInfo.ownClub.logo || '/icons/logo.png'"
                 />
                 <span>{{ battleInfo.ownClub.name }} (我方)</span>
               </div>
@@ -565,10 +708,10 @@
             <!-- 对手公会 -->
             <div class="side-score-box oppo-score-box">
               <div class="club-title">
-                <n-avatar
+                <NAvatar
                   round
                   :size="28"
-                  :src="battleInfo.opponentClub.logo || '/icons/xiaoyugan.png'"
+                  :src="battleInfo.opponentClub.logo || '/icons/logo.png'"
                 />
                 <span>{{ battleInfo.opponentClub.name }} (对手)</span>
               </div>
@@ -666,8 +809,10 @@
           <div class="attendance-header">
             <div class="att-title-group">
               <n-icon class="att-icon"><FlameOutline /></n-icon>
-              <span class="att-title">公会今日出刀督促台</span>
-              <n-tag
+              <span class="att-title"
+                >公会{{ attendanceDate.label }}出刀督促台</span
+              >
+              <NTag
                 size="small"
                 :type="
                   attendanceStats.unattackedCount === 0 &&
@@ -681,10 +826,10 @@
                 满刀率: {{ attendanceStats.completedRate }}% ({{
                   attendanceStats.completedCount
                 }}/{{ attendanceStats.total }})
-              </n-tag>
+              </NTag>
             </div>
             <div class="att-actions">
-              <n-button
+              <NButton
                 type="error"
                 size="small"
                 round
@@ -696,8 +841,8 @@
                   <n-icon><CopyOutline /></n-icon>
                 </template>
                 复制未动刀名单 (0/3次 · {{ attendanceStats.unattackedCount }}人)
-              </n-button>
-              <n-button
+              </NButton>
+              <NButton
                 type="warning"
                 size="small"
                 round
@@ -709,7 +854,7 @@
                 </template>
                 复制未打满名单 (1~2/3次 ·
                 {{ attendanceStats.incompleteCount }}人)
-              </n-button>
+              </NButton>
             </div>
           </div>
 
@@ -725,18 +870,46 @@
                   attendanceStats.unattackedCount
                 }}人，急需催刀）：</span
               >
-              <div class="unattacked-tags">
-                <n-tag
-                  v-for="m in attendanceStats.unattacked"
-                  :key="m.id"
-                  size="small"
-                  type="error"
-                  :bordered="false"
-                  class="member-reminder-tag"
-                  @click="openDuelModal(m)"
+              <div class="attendance-table-scroll">
+                <table
+                  class="attendance-members-table is-unattacked"
+                  aria-label="0 刀未动成员"
                 >
-                  {{ m.name }} ({{ formatPower(m.power) }} · 0/3次)
-                </n-tag>
+                  <colgroup>
+                    <col span="6" />
+                  </colgroup>
+                  <tbody>
+                    <tr
+                      v-for="(row, rowIndex) in unattackedRows"
+                      :key="rowIndex"
+                    >
+                      <td v-for="m in row" :key="m.id">
+                        <button
+                          class="attendance-member-button"
+                          type="button"
+                          @click="openDuelModal(m, 'own')"
+                        >
+                          <span
+                            class="attendance-member-name"
+                            :title="m.name"
+                            >{{ m.name }}</span
+                          >
+                          <span class="attendance-member-power"
+                            >营地布阵：{{
+                              formatAttendancePower(m.power)
+                            }}</span
+                          >
+                          <span class="attendance-member-status">0/3次</span>
+                          <span class="attendance-member-club-power"
+                            >PVP布阵：{{
+                              formatAttendancePower(m.clubPower)
+                            }}</span
+                          >
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
@@ -751,20 +924,50 @@
                   attendanceStats.incompleteCount
                 }}人，仍有剩余免费挑战机会）：</span
               >
-              <div class="unattacked-tags">
-                <n-tag
-                  v-for="m in attendanceStats.incomplete"
-                  :key="m.id"
-                  size="small"
-                  type="warning"
-                  :bordered="false"
-                  class="member-reminder-tag"
-                  @click="openDuelModal(m)"
+              <div class="attendance-table-scroll">
+                <table
+                  class="attendance-members-table is-incomplete"
+                  aria-label="未打满成员"
                 >
-                  {{ m.name }} (出战{{ m.realAttackCnt }}/3次 · 剩{{
-                    3 - m.realAttackCnt
-                  }}次)
-                </n-tag>
+                  <colgroup>
+                    <col span="6" />
+                  </colgroup>
+                  <tbody>
+                    <tr
+                      v-for="(row, rowIndex) in incompleteRows"
+                      :key="rowIndex"
+                    >
+                      <td v-for="m in row" :key="m.id">
+                        <button
+                          class="attendance-member-button"
+                          type="button"
+                          @click="openDuelModal(m, 'own')"
+                        >
+                          <span
+                            class="attendance-member-name"
+                            :title="m.name"
+                            >{{ m.name }}</span
+                          >
+                          <span class="attendance-member-power"
+                            >营地布阵：{{
+                              formatAttendancePower(m.power)
+                            }}</span
+                          >
+                          <span class="attendance-member-status"
+                            >出战{{ m.realAttackCnt }}/3次 · 剩{{
+                              3 - m.realAttackCnt
+                            }}次</span
+                          >
+                          <span class="attendance-member-club-power"
+                            >PVP布阵：{{
+                              formatAttendancePower(m.clubPower)
+                            }}</span
+                          >
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
@@ -772,13 +975,16 @@
             <div
               class="all-attacked-box"
               v-if="
+                attendanceStats.total > 0 &&
                 attendanceStats.unattackedCount === 0 &&
                 attendanceStats.incompleteCount === 0
               "
             >
-              <n-tag size="medium" type="success" :bordered="false">
-                🎉 太强了！我方 30 名成员今日免费挑战次数已全部出战打满！
-              </n-tag>
+              <NTag size="medium" type="success" :bordered="false">
+                🎉 太强了！我方
+                {{ attendanceStats.total }}
+                名成员在所选比赛日的免费挑战次数已全部打满！
+              </NTag>
             </div>
           </div>
         </div>
@@ -805,10 +1011,14 @@
               </n-radio-group>
             </div>
           </div>
-          <n-data-table
+          <RowCards v-if="useCards" :columns="todayTableColumns" :rows="sortedTodayMembers" />
+          <n-data-table v-else
             :columns="todayTableColumns"
             :data="sortedTodayMembers"
-            :row-key="(row: any) => 'slot_' + (row.slot || '') + '_' + row.id + '_' + (row.mirror ? 'mirror' : 'real')"
+            :row-key="
+              (row: any) =>
+                `slot_${row.slot || ''}_${row.id}_${row.mirror ? 'mirror' : 'real'}`
+            "
             :bordered="false"
             size="small"
             striped
@@ -846,21 +1056,21 @@
                   idx === 0
                     ? "🥇 冠军位"
                     : idx === 1
-                    ? "🥈 亚军位"
-                    : idx === 2
-                    ? "🥉 季军位"
-                    : "第 4 名"
+                      ? "🥈 亚军位"
+                      : idx === 2
+                        ? "🥉 季军位"
+                        : "第 4 名"
                 }}
               </div>
               <div class="club-main-info">
                 <div class="club-title-row">
                   <span class="club-name">{{ club.name }}</span>
-                  <n-tag
+                  <NTag
                     v-if="club.id === battleInfo.ownClub.id"
                     size="tiny"
                     type="success"
                     round
-                    >我方</n-tag
+                    >我方</NTag
                   >
                 </div>
                 <div class="server-tag">
@@ -897,10 +1107,14 @@
               </n-radio-group>
             </div>
           </div>
-          <n-data-table
+          <RowCards v-if="useCards" :columns="weeklyRosterColumns" :rows="sortedWeeklyRoster" />
+          <n-data-table v-else
             :columns="weeklyRosterColumns"
             :data="sortedWeeklyRoster"
-            :row-key="(row: any) => 'slot_' + (row.slot || '') + '_' + row.id + '_' + (row.mirror ? 'mirror' : 'real')"
+            :row-key="
+              (row: any) =>
+                `slot_${row.slot || ''}_${row.id}_${row.mirror ? 'mirror' : 'real'}`
+            "
             :bordered="false"
             size="small"
             striped
@@ -920,7 +1134,7 @@
           <span class="lineup-stats-label">
             {{ selectedSide === "opponent" ? "敌方" : "我方" }}阵容流派分布：
           </span>
-          <n-tag
+          <NTag
             v-for="item in lineupStats"
             :key="item.name"
             :color="item.colorProps"
@@ -929,14 +1143,18 @@
             class="lineup-stats-tag"
           >
             {{ item.name }} ({{ item.count }}人)
-          </n-tag>
+          </NTag>
         </div>
 
         <!-- 30人真实布阵大宽表 -->
-        <n-data-table
+        <RowCards v-if="useCards" :columns="columns" :rows="currentMemberList" />
+          <n-data-table v-else
           :columns="columns"
           :data="currentMemberList"
-          :row-key="(row: any) => 'slot_' + (row.slot || '') + '_' + row.id + '_' + (row.mirror ? 'mirror' : 'real')"
+          :row-key="
+            (row: any) =>
+              `slot_${row.slot || ''}_${row.id}_${row.mirror ? 'mirror' : 'real'}`
+          "
           :bordered="false"
           size="small"
           striped
@@ -950,9 +1168,9 @@
     <div v-else class="empty-state">
       <n-empty :description="emptyHint" size="large">
         <template #extra>
-          <n-button size="small" type="primary" @click="fetchCampChallengeData">
+          <NButton size="small" type="primary" @click="fetchCampChallengeData">
             点击重新查询
-          </n-button>
+          </NButton>
         </template>
       </n-empty>
     </div>
@@ -968,41 +1186,41 @@
     >
       <template #header-extra>
         <span v-if="targetPlayer" class="player-id">
-          <n-tag
+          <NTag
             v-if="targetPlayer.mirror"
             size="small"
             type="warning"
             round
             :bordered="false"
-            style="margin-right: 8px;"
+            style="margin-right: 8px"
           >
             镜像据点
-          </n-tag>
-          ID: {{ targetPlayer.id }}
+          </NTag>
+          <PlayerId :role-id="targetPlayer.id" />
         </span>
       </template>
 
       <div v-if="targetPlayer" class="duel-content">
         <!-- 头部个人概览卡片 -->
         <div class="duel-player-header">
-          <n-avatar
+          <NAvatar
             round
             :size="56"
-            :src="targetPlayer.headImg || '/icons/xiaoyugan.png'"
+            :src="targetPlayer.headImg || '/icons/logo.png'"
           />
           <div class="duel-player-info">
             <h3>
               {{ targetPlayer.name }}
-              <n-tag
+              <NTag
                 v-if="targetPlayer.mirror"
                 size="small"
                 type="warning"
                 round
                 :bordered="false"
-                style="margin-left: 8px;"
+                style="margin-left: 8px"
               >
                 镜像
-              </n-tag>
+              </NTag>
             </h3>
             <p>
               真实战力: {{ formatPower(targetPlayer.power) }} | 总红淬:
@@ -1066,13 +1284,13 @@
               >
                 <div
                   v-for="(combat, cIdx) in targetPlayerOffenseList"
-                  :key="'offense-' + cIdx"
+                  :key="`offense-${cIdx}`"
                   class="combat-item"
                   :class="combat.winFlag ? 'combat-win' : 'combat-loss'"
                 >
                   <div class="combat-left">
-                    <n-tag size="tiny" round type="info" class="combat-type-tag"
-                      >主动进攻</n-tag
+                    <NTag size="tiny" round type="info" class="combat-type-tag"
+                      >主动进攻</NTag
                     >
                     <span class="combat-time">{{
                       formatCombatTime(combat.timestamp)
@@ -1080,22 +1298,22 @@
                   </div>
                   <div class="combat-center">
                     <span class="vs-text">{{
-                      selectedSide === "opponent"
+                      targetPlayerSide === "opponent"
                         ? "我方进攻成员:"
                         : "进攻目标对手:"
                     }}</span>
-                    <n-avatar
+                    <NAvatar
                       round
                       :size="24"
                       :src="
-                        combat.targetRoleInfo?.headImg || '/icons/xiaoyugan.png'
+                        combat.targetRoleInfo?.headImg || '/icons/logo.png'
                       "
                       class="enemy-avatar"
                     />
                     <span class="enemy-name">{{
                       combat.targetRoleInfo?.name || "未知玩家"
                     }}</span>
-                    <n-tag
+                    <NTag
                       size="tiny"
                       :bordered="false"
                       type="info"
@@ -1103,7 +1321,7 @@
                       v-if="combat.targetRoleInfo?.legionName"
                     >
                       {{ combat.targetRoleInfo.legionName }}
-                    </n-tag>
+                    </NTag>
                     <span
                       class="enemy-power"
                       v-if="combat.targetRoleInfo?.power"
@@ -1112,14 +1330,14 @@
                     </span>
                   </div>
                   <div class="combat-right">
-                    <n-tag
+                    <NTag
                       size="small"
                       :type="combat.winFlag ? 'success' : 'error'"
                       strong
                       round
                     >
                       {{ combat.winFlag ? "攻击成功" : "攻击失败" }}
-                    </n-tag>
+                    </NTag>
                   </div>
                 </div>
               </div>
@@ -1168,17 +1386,17 @@
               >
                 <div
                   v-for="(combat, cIdx) in targetPlayerDefenseList"
-                  :key="'defense-' + cIdx"
+                  :key="`defense-${cIdx}`"
                   class="combat-item"
                   :class="combat.winFlag ? 'combat-win' : 'combat-loss'"
                 >
                   <div class="combat-left">
-                    <n-tag
+                    <NTag
                       size="tiny"
                       round
                       type="warning"
                       class="combat-type-tag"
-                      >遭遇防守</n-tag
+                      >遭遇防守</NTag
                     >
                     <span class="combat-time">{{
                       formatCombatTime(combat.timestamp)
@@ -1186,22 +1404,22 @@
                   </div>
                   <div class="combat-center">
                     <span class="vs-text">{{
-                      selectedSide === "opponent"
+                      targetPlayerSide === "opponent"
                         ? "交战对手:"
                         : "敌方来袭对手:"
                     }}</span>
-                    <n-avatar
+                    <NAvatar
                       round
                       :size="24"
                       :src="
-                        combat.targetRoleInfo?.headImg || '/icons/xiaoyugan.png'
+                        combat.targetRoleInfo?.headImg || '/icons/logo.png'
                       "
                       class="enemy-avatar"
                     />
                     <span class="enemy-name">{{
                       combat.targetRoleInfo?.name || "未知玩家"
                     }}</span>
-                    <n-tag
+                    <NTag
                       size="tiny"
                       :bordered="false"
                       type="warning"
@@ -1209,7 +1427,7 @@
                       v-if="combat.targetRoleInfo?.legionName"
                     >
                       {{ combat.targetRoleInfo.legionName }}
-                    </n-tag>
+                    </NTag>
                     <span
                       class="enemy-power"
                       v-if="combat.targetRoleInfo?.power"
@@ -1218,14 +1436,14 @@
                     </span>
                   </div>
                   <div class="combat-right">
-                    <n-tag
+                    <NTag
                       size="small"
                       :type="combat.winFlag ? 'success' : 'error'"
                       strong
                       round
                     >
                       {{ combat.winFlag ? "防守成功" : "防守失败" }}
-                    </n-tag>
+                    </NTag>
                   </div>
                 </div>
               </div>
@@ -1242,41 +1460,42 @@
 </template>
 
 <script setup lang="ts">
+import PlayerId from '@/components/Common/PlayerId.vue'
+import { usePhone, useSectionTab } from '@/mobile/catalog'
+import RowCards from '@/mobile/RowCards.vue'
+const useCards = usePhone()
 /**
  * @fileoverview 营地挑战（30人俱乐部排位对决）核心交互与可视化组件
  * 通过 role_gettargetteam 获取成员在营地挑战中真实生效的 1~5 号站位布阵阵容。
  */
 
-import { computed, h, onMounted, ref, watch } from "vue";
 import {
-  useMessage,
-  NTag,
-  NAvatar,
-  NButton,
-  NInputNumber,
-  NSelect,
-} from "naive-ui";
-import {
-  RefreshOutline,
-  CheckmarkCircleOutline,
-  ShieldOutline,
-  CopyOutline,
   CalendarOutline,
+  CopyOutline,
   FlameOutline,
-  TrophyOutline,
+  RefreshOutline,
+  ShieldOutline,
   StatsChartOutline,
+  TrophyOutline,
 } from "@vicons/ionicons5";
 import html2canvas from "html2canvas";
+import { NAvatar, NButton, NTag, useMessage } from "naive-ui";
+import { computed, h, onMounted, ref, watch } from "vue";
 import { useTokenStore } from "@/stores/tokenStore";
 import {
-  HERO_DICT,
-  HeroFillInfo,
-  legacycolor,
-  getLineupType,
-  LINEUP_RULES,
+  buildCampMap,
+  CAMP_SLOT_COUNT,
+  getAttendanceDate,
+  getAttendanceMembers,
+  getCampDayRange,
+} from "@/utils/campChallengeView";
+import {
   formatWeapon,
+  getLineupType,
+  HERO_DICT,
+  legacycolor,
+  LINEUP_RULES,
 } from "@/utils/HeroList";
-import { getLastSaturday } from "@/utils/clubBattleUtils";
 
 /**
  * 格式化战力数值为可读的字符串（如 1.23亿、45.6万）
@@ -1286,13 +1505,13 @@ import { getLastSaturday } from "@/utils/clubBattleUtils";
  */
 const formatPower = (val: number | string | undefined | null) => {
   if (!val) return "0";
-  const num = typeof val === "string" ? parseFloat(val) : val;
-  if (isNaN(num)) return "0";
+  const num = typeof val === "string" ? Number.parseFloat(val) : val;
+  if (Number.isNaN(+num)) return "0";
   if (num >= 100000000) {
-    return (num / 100000000).toFixed(2) + "亿";
+    return `${(num / 100000000).toFixed(2)}亿`;
   }
   if (num >= 10000) {
-    return (num / 10000).toFixed(1) + "万";
+    return `${(num / 10000).toFixed(1)}万`;
   }
   return num.toLocaleString();
 };
@@ -1307,13 +1526,6 @@ const activeViewTab = ref<
   "battleMap" | "todayDetails" | "weekRoster" | "lineupTable"
 >("battleMap");
 const mapFilter = ref<"all" | "alive" | "defeated">("all");
-const mapSort = ref<"slot" | "powerAsc" | "powerDesc">("slot");
-const mapSortOptions = [
-  { label: "据点序号 (#1 ~ #30)", value: "slot" },
-  { label: "战力升序 (挑软柿子)", value: "powerAsc" },
-  { label: "战力降序 (核心高战)", value: "powerDesc" },
-];
-
 // 今日与当周战绩详表多维排序维度 ('score' 贡献积分 | 'attackWinRate' 出手胜率 | 'defWinRate' 防守胜率)
 const todaySortBy = ref<"score" | "attackWinRate" | "defWinRate">("score");
 const weeklySortBy = ref<"score" | "attackWinRate" | "defWinRate">("score");
@@ -1341,6 +1553,8 @@ const selectedMatchDay = ref<number>(2);
 const rawClubData = ref<any>(null);
 const rawSiegeData = ref<any>(null);
 const cachedAttackRecords = ref<any[]>([]);
+// Preserve the existing legion response for the attendance table's PVP power.
+const ownClubMembers = ref<Record<string, any>>({});
 
 // 防竞态标识（比赛日数据一律实时拉取接口，不做本地缓存）
 let currentFetchToken = 0;
@@ -1355,6 +1569,7 @@ const emptyHint = ref("暂无营地挑战对阵数据");
 // 对战详情模态框与状态
 const showDuelModal = ref(false);
 const targetPlayer = ref<any>(null);
+const targetPlayerSide = ref<"own" | "opponent">("own");
 const modalLoading = ref(false);
 const playerAttackRecords = ref<any[]>([]);
 const playerDefenseRecords = ref<any[]>([]);
@@ -1418,8 +1633,8 @@ const targetPlayerOffenseList = computed(() => playerAttackRecords.value);
 const targetPlayerOffenseWinCount = computed(
   () =>
     targetPlayerOffenseList.value.filter(
-      (c) => c.winFlag === true || c.winFlag === 1
-    ).length
+      (c) => c.winFlag === true || c.winFlag === 1,
+    ).length,
 );
 
 /**
@@ -1428,8 +1643,8 @@ const targetPlayerOffenseWinCount = computed(
 const targetPlayerOffenseLossCount = computed(
   () =>
     targetPlayerOffenseList.value.filter(
-      (c) => c.winFlag === false || c.winFlag === 0
-    ).length
+      (c) => c.winFlag === false || c.winFlag === 0,
+    ).length,
 );
 
 /**
@@ -1452,8 +1667,8 @@ const targetPlayerDefenseList = computed(() => playerDefenseRecords.value);
 const targetPlayerDefenseWinCount = computed(
   () =>
     targetPlayerDefenseList.value.filter(
-      (c) => c.winFlag === true || c.winFlag === 1
-    ).length
+      (c) => c.winFlag === true || c.winFlag === 1,
+    ).length,
 );
 
 /**
@@ -1462,8 +1677,8 @@ const targetPlayerDefenseWinCount = computed(
 const targetPlayerDefenseLossCount = computed(
   () =>
     targetPlayerDefenseList.value.filter(
-      (c) => c.winFlag === false || c.winFlag === 0
-    ).length
+      (c) => c.winFlag === false || c.winFlag === 0,
+    ).length,
 );
 
 /**
@@ -1487,7 +1702,7 @@ const formatCombatTime = (timestamp: number | undefined | null) => {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-    d.getHours()
+    d.getHours(),
   )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
 
@@ -1549,15 +1764,15 @@ const weeklyStats = computed(() => {
   let cycleRange = "周更新周期";
   const phaseDates: string[] = [];
   if (phaseStr.length === 6) {
-    const y = 2000 + parseInt(phaseStr.slice(0, 2), 10);
-    const m = parseInt(phaseStr.slice(2, 4), 10) - 1;
-    const d = parseInt(phaseStr.slice(4, 6), 10);
+    const y = 2000 + Number.parseInt(phaseStr.slice(0, 2), 10);
+    const m = Number.parseInt(phaseStr.slice(2, 4), 10) - 1;
+    const d = Number.parseInt(phaseStr.slice(4, 6), 10);
     const monDate = new Date(y, m, d);
     const sunDate = new Date(y, m, d + 6);
     const fmt = (dt: Date) =>
       `${dt.getFullYear()}/${String(dt.getMonth() + 1).padStart(
         2,
-        "0"
+        "0",
       )}/${String(dt.getDate()).padStart(2, "0")}`;
     cycleRange = `${fmt(monDate)} ~ ${fmt(sunDate)}`;
 
@@ -1566,7 +1781,7 @@ const weeklyStats = computed(() => {
       const offset = item.day >= 1 ? item.day - 1 : item.day + 6;
       const matchDt = new Date(y, m, d + offset);
       const k = `${String(matchDt.getFullYear()).slice(-2)}${String(
-        matchDt.getMonth() + 1
+        matchDt.getMonth() + 1,
       ).padStart(2, "0")}${String(matchDt.getDate()).padStart(2, "0")}`;
       phaseDates.push(k);
     }
@@ -1610,7 +1825,7 @@ const weeklyStats = computed(() => {
   // 个人今日统计
   const now = new Date();
   const todayKey = `${String(now.getFullYear()).slice(-2)}${String(
-    now.getMonth() + 1
+    now.getMonth() + 1,
   ).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
   const todayData = attackMap[todayKey] || {};
   const todayAttackCnt = todayData.attackCnt || 0;
@@ -1657,51 +1872,51 @@ const weeklyStats = computed(() => {
   };
 });
 
-// 视图切换与沙盘据点筛选
-const displayMapList = computed(() => {
-  let list = [...currentMemberList.value];
-  if (mapFilter.value === "alive") {
-    list = list.filter((m) => !m.defeated);
-  } else if (mapFilter.value === "defeated") {
-    list = list.filter((m) => m.defeated);
-  }
-
-  if (mapSort.value === "powerAsc") {
-    list.sort((a, b) => (a.power || 0) - (b.power || 0));
-  } else if (mapSort.value === "powerDesc") {
-    list.sort((a, b) => (b.power || 0) - (a.power || 0));
-  } else {
-    list.sort((a, b) => (a.slot || 0) - (b.slot || 0));
-  }
-  return list;
-});
-
+// Fixed map slots preserve all three regions while filters highlight matching members.
+const campMap = computed(() =>
+  buildCampMap(
+    currentMemberList.value,
+    selectedSide.value === "own"
+      ? rawClubData.value?.members
+      : matchDayList.value.find((day) => day.day === selectedMatchDay.value)
+          ?.defenders,
+  ),
+);
+const mapRegions = computed(() => campMap.value.regions);
+const positionsConfirmed = computed(() => campMap.value.positionsConfirmed);
+const isMapMemberMuted = (member: any) =>
+  mapFilter.value === "alive"
+    ? member.defeated
+    : mapFilter.value === "defeated" && !member.defeated;
+const getDefenseFooterClass = (member: any) => {
+  if (selectedSide.value !== "opponent" || member.defeated) return "";
+  const losses = Math.max(
+    0,
+    Number(member.challengeCnt || 0) - Number(member.failCnt || 0),
+  );
+  return losses >= 4 ? "is-critical" : losses === 3 ? "is-weakened" : "";
+};
 const mapStats = computed(() => {
-  const total = currentMemberList.value.length || 30;
+  const total = currentMemberList.value.length;
   const defeatedCount = currentMemberList.value.filter(
-    (m) => m.defeated
+    (member) => member.defeated,
   ).length;
-  const aliveCount = Math.max(0, total - defeatedCount);
-  const defeatedRate =
-    total > 0 ? ((defeatedCount / total) * 100).toFixed(1) : "0.0";
-  return { total, defeatedCount, aliveCount, defeatedRate };
+  return {
+    total,
+    defeatedCount,
+    aliveCount: Math.max(0, total - defeatedCount),
+    defeatedRate:
+      total > 0 ? ((defeatedCount / total) * 100).toFixed(1) : "0.0",
+    emptyCount: positionsConfirmed.value ? CAMP_SLOT_COUNT - total : null,
+  };
 });
 
 // 我方防守状态统计
 const ownDefendDefeatedCount = computed(
-  () => ownMembers.value.filter((m) => m.defeated).length
-);
-const ownDefendAliveCount = computed(() =>
-  Math.max(0, ownMembers.value.length - ownDefendDefeatedCount.value)
+  () => ownMembers.value.filter((m) => m.defeated).length,
 );
 
 // 敌方防守状态统计
-const oppDefendDefeatedCount = computed(
-  () => opponentMembers.value.filter((m) => m.defeated).length
-);
-const oppDefendAliveCount = computed(() =>
-  Math.max(0, opponentMembers.value.length - oppDefendDefeatedCount.value)
-);
 
 // 敌方今日得分
 const currentOppoDayScore = computed(() => {
@@ -1711,14 +1926,18 @@ const currentOppoDayScore = computed(() => {
 
 // 督战催刀统计（按真实出刀 0/3次未动刀 与 1~2/3次未打满 精确统计）
 const attendanceStats = computed(() => {
-  const members = ownMembers.value;
-  const total = members.length || 30;
+  const members = getAttendanceMembers(
+    ownMembers.value,
+    rawClubData.value?.members,
+    ownClubMembers.value,
+  );
+  const total = members.length;
 
   // 1. 完全未动刀 (真实出刀 0 次，不论得分如何，必须催刀)
   const unattacked = members.filter((m: any) => (m.realAttackCnt || 0) === 0);
   // 2. 未打满 (真实出刀 1~2 次，仍有剩余免费挑战机会，不论打输打赢)
   const incomplete = members.filter(
-    (m: any) => (m.realAttackCnt || 0) > 0 && (m.realAttackCnt || 0) < 3
+    (m: any) => (m.realAttackCnt || 0) > 0 && (m.realAttackCnt || 0) < 3,
   );
   // 3. 已打满 / 战意高昂 (出战 >= 3 次，打满免费机会或买刀，即使打输也是打满)
   const completed = members.filter((m: any) => (m.realAttackCnt || 0) >= 3);
@@ -1739,59 +1958,71 @@ const attendanceStats = computed(() => {
   };
 });
 
-// 通用剪贴板复制工具
-const copyToClipboard = (text: string, successMsg: string) => {
-  if (navigator?.clipboard?.writeText) {
-    navigator.clipboard.writeText(text).then(() => {
-      message.success(successMsg);
-    });
-  } else {
-    const input = document.createElement("textarea");
-    input.value = text;
-    document.body.appendChild(input);
-    input.select();
-    document.execCommand("copy");
-    document.body.removeChild(input);
+const getAttendanceRows = (members: any[]) =>
+  Array.from({ length: Math.ceil(members.length / 6) }, (_, row) =>
+    members.slice(row * 6, (row + 1) * 6),
+  );
+const unattackedRows = computed(() =>
+  getAttendanceRows(attendanceStats.value.unattacked),
+);
+const incompleteRows = computed(() =>
+  getAttendanceRows(attendanceStats.value.incomplete),
+);
+const attendanceDate = computed(() =>
+  getAttendanceDate(rawClubData.value?.phase, selectedMatchDay.value),
+);
+const formatAttendancePower = (power: number | null | undefined) =>
+  power == null ? "—" : formatPower(power);
+
+// The copied roster uses the same members and values as the six-column tables.
+const copyToClipboard = async (text: string, successMsg: string) => {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const input = document.createElement("textarea");
+      input.value = text;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      try {
+        input.select();
+        if (!document.execCommand("copy")) throw new Error("浏览器未允许复制");
+      } finally {
+        input.remove();
+      }
+    }
     message.success(successMsg);
+  } catch {
+    message.error("复制失败，请检查浏览器剪贴板权限");
   }
 };
-
-// 一键复制未动刀名单 (0/3次)
-const copyUnattackedList = () => {
-  const unattacked = attendanceStats.value.unattacked;
-  if (!unattacked.length) {
-    message.success("太棒了！我方全员今日均已出战动刀！");
+const copyAttendanceList = async (kind: "unattacked" | "incomplete") => {
+  const members = attendanceStats.value[kind];
+  const description =
+    kind === "unattacked" ? "0 刀未动成员" : "未打满 3 刀成员";
+  if (!members.length) {
+    message.info("当前没有可复制的名单");
     return;
   }
-  const names = unattacked.map((m: any) => m.name).join("、");
-  const text = `【营地挑战今日催刀提醒（0刀未动）】\n截至目前，我方 0 刀未动成员（共${unattacked.length}人）：\n${names}\n请以上成员尽快上线使用免费挑战次数，为俱乐部争夺排位积分！`;
-  copyToClipboard(
-    text,
-    `未动刀催刀名单已复制到剪贴板（共${unattacked.length}人）！`
-  );
+  const details = members.map((member: any) => {
+    const count = member.realAttackCnt || 0;
+    const status =
+      kind === "unattacked" ? "0/3次" : `出战${count}/3次 · 剩${3 - count}次`;
+    return `${member.name}（营地布阵：${formatAttendancePower(member.power)}  PVP布阵：${formatAttendancePower(member.clubPower)}）  ${status}`;
+  });
+  const text = [
+    `【营地挑战${attendanceDate.value.label} · ${description}】`,
+    `我方${description}（共${members.length}人）：`,
+    ...details,
+    attendanceDate.value.isToday
+      ? "请以上成员及时上线补满免费挑战次数，助力俱乐部积分。"
+      : "请结合对应比赛日的游戏记录核对后使用。",
+  ].join("\n");
+  await copyToClipboard(text, `名单已复制到剪贴板（共${members.length}人）`);
 };
-
-// 一键复制未打满补刀名单 (1~2/3次)
-const copyIncompleteList = () => {
-  const incomplete = attendanceStats.value.incomplete;
-  if (!incomplete.length) {
-    message.success("太棒了！我方出战成员均已打满 3 刀！");
-    return;
-  }
-  const details = incomplete
-    .map(
-      (m: any) =>
-        `${m.name}(已出战${m.realAttackCnt || 0}/3次，剩${
-          3 - (m.realAttackCnt || 0)
-        }次)`
-    )
-    .join("、");
-  const text = `【营地挑战今日补刀提醒（未打满 3 刀）】\n截至目前，我方未打满免费次数成员（共${incomplete.length}人）：\n${details}\n请以上成员及时上线补满挑战次数，助力俱乐部积分登顶！`;
-  copyToClipboard(
-    text,
-    `未打满补刀名单已复制到剪贴板（共${incomplete.length}人）！`
-  );
-};
+const copyUnattackedList = () => copyAttendanceList("unattacked");
+const copyIncompleteList = () => copyAttendanceList("incomplete");
 
 // 我方 30 人当周战功排行榜与防守胜率考核基础数据
 const weeklyRosterRanked = computed(() => {
@@ -1823,7 +2054,7 @@ const weeklyRosterRanked = computed(() => {
 const createRosterComparator =
   (
     sortBy: "score" | "attackWinRate" | "defWinRate",
-    scoreKey: "score" | "todayScore" = "score"
+    scoreKey: "score" | "todayScore" = "score",
   ) =>
   (a: any, b: any): number => {
     if (sortBy === "score") {
@@ -1910,7 +2141,7 @@ const todayTableColumns = [
       h(
         NTag,
         { size: "small", type: "info", round: true, bordered: false },
-        { default: () => `#${row.slot || 1} 据点` }
+        { default: () => `#${row.slot || 1} 据点` },
       ),
   },
   {
@@ -1947,10 +2178,10 @@ const todayTableColumns = [
             ? h(
                 NTag,
                 { size: "tiny", type: "warning", round: true, bordered: false },
-                { default: () => "镜像" }
+                { default: () => "镜像" },
               )
             : null,
-        ]
+        ],
       ),
   },
   {
@@ -1962,7 +2193,7 @@ const todayTableColumns = [
       h(
         "span",
         { style: { fontWeight: "600", color: "#fa8c16" } },
-        formatPower(row.power)
+        formatPower(row.power),
       ),
   },
   {
@@ -1976,11 +2207,11 @@ const todayTableColumns = [
         {
           style: {
             fontWeight: "700",
-            color: row.todayScore > 0 ? "#10b981" : "#94a3b8",
+            color: row.todayScore > 0 ? "#2584ed" : "#94a3b8",
             fontSize: "14px",
           },
         },
-        row.todayScore > 0 ? `+${row.todayScore}分` : "0分"
+        row.todayScore > 0 ? `+${row.todayScore}分` : "0分",
       ),
   },
   {
@@ -1993,12 +2224,12 @@ const todayTableColumns = [
         ? h(
             NTag,
             { size: "small", type: "error", round: true },
-            { default: () => "💥 已被攻破" }
+            { default: () => "💥 已被攻破" },
           )
         : h(
             NTag,
             { size: "small", type: "success", round: true },
-            { default: () => "🛡️ 坚守中" }
+            { default: () => "🛡️ 坚守中" },
           ),
   },
   {
@@ -2012,7 +2243,7 @@ const todayTableColumns = [
         { style: { fontSize: "12px", color: "#64748b" } },
         `遭遇 ${row.challengeCnt || 0} 次 / 守住 ${row.defWins || 0} 次 (胜率 ${
           row.defWinRate || "—"
-        })`
+        })`,
       ),
   },
   {
@@ -2026,27 +2257,27 @@ const todayTableColumns = [
         return h(
           NTag,
           { size: "small", type: "error", bordered: false },
-          { default: () => "0/3 未出战" }
+          { default: () => "0/3 未出战" },
         );
       }
       if (cnt < 3) {
         return h(
           NTag,
           { size: "small", type: "warning", bordered: false },
-          { default: () => `${cnt}/3 未打满` }
+          { default: () => `${cnt}/3 未打满` },
         );
       }
       if (cnt === 3) {
         return h(
           NTag,
           { size: "small", type: "success", bordered: false },
-          { default: () => "3/3 已打满" }
+          { default: () => "3/3 已打满" },
         );
       }
       return h(
         NTag,
         { size: "small", type: "info", bordered: false },
-        { default: () => `${cnt}次 (满战)` }
+        { default: () => `${cnt}次 (满战)` },
       );
     },
   },
@@ -2063,18 +2294,18 @@ const todayTableColumns = [
             style: {
               fontSize: "12px",
               fontWeight: "600",
-              color: "#10b981",
+              color: "#2584ed",
             },
           },
           `${row.attackWins || 0}胜 / ${row.attackLosses || 0}负 (胜率 ${
             row.attackWinRate || "—"
-          })`
+          })`,
         );
       }
       return h(
         "span",
         { style: { color: "#94a3b8", fontSize: "12px" } },
-        "0刀"
+        "0刀",
       );
     },
   },
@@ -2087,7 +2318,7 @@ const todayTableColumns = [
       h(
         NButton,
         { size: "tiny", type: "primary", onClick: () => openDuelModal(row) },
-        { default: () => "战报流水" }
+        { default: () => "战报流水" },
       ),
   },
 ];
@@ -2105,14 +2336,14 @@ const weeklyRosterColumns = [
         rank === 1
           ? "warning"
           : rank === 2
-          ? "info"
-          : rank === 3
-          ? "success"
-          : "default";
+            ? "info"
+            : rank === 3
+              ? "success"
+              : "default";
       return h(
         NTag,
         { size: "small", type, round: true },
-        { default: () => `第 ${rank} 名` }
+        { default: () => `第 ${rank} 名` },
       );
     },
   },
@@ -2125,7 +2356,7 @@ const weeklyRosterColumns = [
       h(
         "span",
         { style: { color: "#64748b", fontWeight: "600" } },
-        `#${row.slot || 1} 据点`
+        `#${row.slot || 1} 据点`,
       ),
   },
   {
@@ -2162,10 +2393,10 @@ const weeklyRosterColumns = [
             ? h(
                 NTag,
                 { size: "tiny", type: "warning", round: true, bordered: false },
-                { default: () => "镜像" }
+                { default: () => "镜像" },
               )
             : null,
-        ]
+        ],
       ),
   },
   {
@@ -2177,7 +2408,7 @@ const weeklyRosterColumns = [
       h(
         "span",
         { style: { fontWeight: "600", color: "#fa8c16" } },
-        formatPower(row.power)
+        formatPower(row.power),
       ),
   },
   {
@@ -2189,7 +2420,7 @@ const weeklyRosterColumns = [
       h(
         "span",
         { style: { color: "#ff4d4f", fontWeight: "700" } },
-        row.redQuench || 0
+        row.redQuench || 0,
       ),
   },
   {
@@ -2208,7 +2439,7 @@ const weeklyRosterColumns = [
             fontSize: "14px",
           },
         },
-        `${row.score || 0}分`
+        `${row.score || 0}分`,
       ),
   },
   {
@@ -2226,8 +2457,8 @@ const weeklyRosterColumns = [
     render: (row: any) =>
       h(
         "span",
-        { style: { color: "#10b981", fontWeight: "600" } },
-        `${row.defWins || 0}次`
+        { style: { color: "#2584ed", fontWeight: "600" } },
+        `${row.defWins || 0}次`,
       ),
   },
   {
@@ -2243,10 +2474,11 @@ const weeklyRosterColumns = [
         {
           style: {
             fontWeight: "700",
-            color: parseFloat(row.defWinRate) >= 50 ? "#10b981" : "#f59e0b",
+            color:
+              Number.parseFloat(row.defWinRate) >= 50 ? "#2584ed" : "#f59e0b",
           },
         },
-        row.defWinRate
+        row.defWinRate,
       ),
   },
   {
@@ -2258,7 +2490,7 @@ const weeklyRosterColumns = [
       h(
         NButton,
         { size: "tiny", type: "primary", onClick: () => openDuelModal(row) },
-        { default: () => "对战详情" }
+        { default: () => "对战详情" },
       ),
   },
 ];
@@ -2268,13 +2500,13 @@ const weeklyRosterColumns = [
  *
  * @param {string} tokenId 当前账号 Token ID
  * @param {number} roleId 目标成员 Role ID
- * @param {Object} [baseInfo={}] 目标成员基础信息
- * @returns {Promise<Object>} 包含 1~5 号站位武将真实数据的成员对象
+ * @param {object} [baseInfo] 目标成员基础信息
+ * @returns {Promise<object>} 包含 1~5 号站位武将真实数据的成员对象
  */
 const fetchMemberRealLineup = async (
   tokenId: string,
   roleId: number,
-  baseInfo: any = {}
+  baseInfo: any = {},
 ) => {
   try {
     // 1. 优先调用 club_gettargetteam 获取营地挑战专属布阵阵容 (0..4 站位)
@@ -2284,14 +2516,14 @@ const fetchMemberRealLineup = async (
         tokenId,
         "club_gettargetteam",
         { targetId: roleId },
-        4000
+        4000,
       );
     } catch (e) {
       targetTeamRes = await tokenStore.sendMessageWithPromise(
         tokenId,
         "role_gettargetteam",
         { targetId: roleId },
-        4000
+        4000,
       );
     }
 
@@ -2305,7 +2537,7 @@ const fetchMemberRealLineup = async (
 
     if (battleTeam) {
       const slotKeys = Object.keys(battleTeam).sort(
-        (a, b) => Number(a) - Number(b)
+        (a, b) => Number(a) - Number(b),
       );
       for (const slotKey of slotKeys) {
         const slotData = battleTeam[slotKey];
@@ -2341,13 +2573,13 @@ const fetchMemberRealLineup = async (
       slot: baseInfo?.slot || 1,
       id: roleId,
       name: role?.name || baseInfo?.name || `成员${roleId}`,
-      headImg: role?.headImg || baseInfo?.headImg || "/icons/xiaoyugan.png",
+      headImg: role?.headImg || baseInfo?.headImg || "/icons/logo.png",
       power: totalPower,
       legacy: baseInfo?.legacy || 0,
       redQuench: totalRedCount,
       toyName:
         formatWeapon(
-          role?.weaponId || role?.lordWeaponId || baseInfo?.toyName
+          role?.weaponId || role?.lordWeaponId || baseInfo?.toyName,
         ) || "",
       petId: role?.petId || baseInfo?.petId || 0,
       legionName: role?.legionName || baseInfo?.legionName || "",
@@ -2364,7 +2596,7 @@ const fetchMemberRealLineup = async (
       slot: baseInfo?.slot || 1,
       id: roleId,
       name: baseInfo?.name || `成员${roleId}`,
-      headImg: baseInfo?.headImg || "/icons/xiaoyugan.png",
+      headImg: baseInfo?.headImg || "/icons/logo.png",
       power: baseInfo?.power || 0,
       legacy: 0,
       redQuench: 0,
@@ -2386,13 +2618,13 @@ const fetchMemberRealLineup = async (
  *
  * @param {string} tokenId 当前账号 Token ID
  * @param {Array<{ id: number; base: any }>} items 成员 ID 与基础属性列表
- * @param {number} [chunkSize=5] 分批大小
- * @returns {Promise<Array<Object>>} 已解析的成员列表
+ * @param {number} [chunkSize] 分批大小
+ * @returns {Promise<Array<object>>} 已解析的成员列表
  */
 const fetchMembersInChunks = async (
   tokenId: string,
   items: { id: number; base: any }[],
-  chunkSize = 5
+  chunkSize = 5,
 ) => {
   const results: any[] = [];
   const total = items.length;
@@ -2400,7 +2632,7 @@ const fetchMembersInChunks = async (
     const chunk = items.slice(i, i + chunkSize);
     progressText.value = `${Math.min(i + chunkSize, total)}/${total}`;
     const chunkResults = await Promise.all(
-      chunk.map((it) => fetchMemberRealLineup(tokenId, it.id, it.base))
+      chunk.map((it) => fetchMemberRealLineup(tokenId, it.id, it.base)),
     );
     results.push(...chunkResults);
   }
@@ -2425,18 +2657,19 @@ const fetchCampChallengeData = async () => {
       tokenId,
       "legion_getinfo",
       {},
-      5000
+      5000,
     );
     const ownClubData =
       ownClubRes?.info || ownClubRes?.legionData || ownClubRes || {};
     const ownLegionId = ownClubData.id;
+    ownClubMembers.value = ownClubData.members || {};
 
     // 2. 调用 club_getinfo 获取营地挑战全量活动数据
     const clubInfoRes: any = await tokenStore.sendMessageWithPromise(
       tokenId,
       "club_getinfo",
       {},
-      8000
+      8000,
     );
     const clubData = clubInfoRes?.club || {};
     rawClubData.value = clubData;
@@ -2448,7 +2681,7 @@ const fetchCampChallengeData = async () => {
     if (clubData.oppoMap) {
       for (const [dayKey, oppo] of Object.entries(clubData.oppoMap) as [
         string,
-        any
+        any,
       ][]) {
         const dayNum = Number(dayKey);
         days.push({
@@ -2460,7 +2693,7 @@ const fetchCampChallengeData = async () => {
           viewId: oppo.viewId,
           dayScore: oppo.dayScore || 0,
           defenders: oppo.defenders || {},
-          logo: oppo.logo || "/icons/xiaoyugan.png",
+          logo: oppo.logo || "/icons/logo.png",
         });
       }
     }
@@ -2489,7 +2722,7 @@ const fetchCampChallengeData = async () => {
         id: clubData.legionId || ownLegionId || "0",
         name: ownClubData.name || "我方俱乐部",
         serverId: ownClubData.serverId || "",
-        logo: ownClubData.logo || "/icons/xiaoyugan.png",
+        logo: ownClubData.logo || "/icons/logo.png",
         quenchNum: 0,
         power: clubData.power || ownClubData.power || 0,
         announcement:
@@ -2499,7 +2732,7 @@ const fetchCampChallengeData = async () => {
         id: currentOppo.legionId || "未知",
         name: displayOppName,
         serverId: currentOppo.viewId ? `${currentOppo.viewId}` : "跨服",
-        logo: currentOppo.logo || "/icons/xiaoyugan.png",
+        logo: currentOppo.logo || "/icons/logo.png",
         quenchNum: 0,
         power: currentOppo.power || 0,
         announcement: "营地挑战匹配对战俱乐部",
@@ -2509,14 +2742,14 @@ const fetchCampChallengeData = async () => {
     // 6. 构建敌我双方 30 名成员基础列表 (保留 slot 据点编号、镜像标记与受击数据)
     const oppDefendersEntries = Object.entries(currentOppo.defenders || {}) as [
       string,
-      any
+      any,
     ][];
     opponentMembers.value = oppDefendersEntries.map(
       ([slotKey, d]: [string, any], idx: number) => ({
         slot: Number(slotKey) || idx + 1,
         id: d.roleId,
         name: d.name || `对手成员${idx + 1}`,
-        headImg: d.headImg || "/icons/xiaoyugan.png",
+        headImg: d.headImg || "/icons/logo.png",
         power: 0,
         score: d.score || 0,
         defeated: d.defeated || false,
@@ -2530,19 +2763,19 @@ const fetchCampChallengeData = async () => {
         toyName: "",
         petId: d.petId || 0,
         legionName: displayOppName,
-      })
+      }),
     );
 
     const ownMembersEntries = Object.entries(clubData.members || {}) as [
       string,
-      any
+      any,
     ][];
     ownMembers.value = ownMembersEntries.map(
       ([slotKey, m]: [string, any], idx: number) => ({
         slot: Number(slotKey) || idx + 1,
         id: m.roleId,
         name: m.name || `我方成员${idx + 1}`,
-        headImg: m.headImg || "/icons/xiaoyugan.png",
+        headImg: m.headImg || "/icons/logo.png",
         power: 0,
         score: m.score || 0,
         defeated: m.defeated || false,
@@ -2556,7 +2789,7 @@ const fetchCampChallengeData = async () => {
         toyName: "",
         petId: m.petId || 0,
         legionName: ownClubData.name || "我方俱乐部",
-      })
+      }),
     );
 
     selectedSide.value = "own";
@@ -2566,12 +2799,12 @@ const fetchCampChallengeData = async () => {
     if (opponentMembers.value.length > 0) {
       const oppDetailed = await fetchMembersInChunks(
         tokenId,
-        opponentMembers.value.map((o) => ({ id: o.id, base: o }))
+        opponentMembers.value.map((o) => ({ id: o.id, base: o })),
       );
       opponentMembers.value = oppDetailed;
       const totalOppRed = oppDetailed.reduce(
         (s, m) => s + (m.redQuench || 0),
-        0
+        0,
       );
       const totalOppPower = oppDetailed.reduce((s, m) => s + (m.power || 0), 0);
       battleInfo.value.opponentClub.quenchNum = totalOppRed;
@@ -2583,12 +2816,12 @@ const fetchCampChallengeData = async () => {
     if (ownMembers.value.length > 0) {
       const ownDetailed = await fetchMembersInChunks(
         tokenId,
-        ownMembers.value.map((o) => ({ id: o.id, base: o }))
+        ownMembers.value.map((o) => ({ id: o.id, base: o })),
       );
       ownMembers.value = ownDetailed;
       const totalOwnRed = ownDetailed.reduce(
         (s, m) => s + (m.redQuench || 0),
-        0
+        0,
       );
       const totalOwnPower = ownDetailed.reduce((s, m) => s + (m.power || 0), 0);
       battleInfo.value.ownClub.quenchNum = totalOwnRed;
@@ -2603,7 +2836,7 @@ const fetchCampChallengeData = async () => {
         tokenId,
         "club_getattackrecord",
         {},
-        5000
+        5000,
       );
       if (Array.isArray(atkRes?.records)) {
         cachedAttackRecords.value = atkRes.records;
@@ -2618,7 +2851,7 @@ const fetchCampChallengeData = async () => {
         tokenId,
         "club_getgrouprank",
         {},
-        5000
+        5000,
       );
       if (Array.isArray(grpRes?.rankList)) {
         groupRankData.value = grpRes.rankList;
@@ -2644,32 +2877,6 @@ const fetchCampChallengeData = async () => {
 };
 
 /**
- * 计算指定比赛日的当日时间窗口（本地时区当天 00:00 ~ 次日 00:00，毫秒）
- * 依据 club_getinfo 返回的 phase（周更新周期周一日期，如 "260907"）推算每个比赛日的具体日期，
- * 与 weeklyStats 中 oppoMap 比赛日期的推算方式保持一致。
- *
- * @param {number} day 比赛日星期编号 (周日=0, 周一=1 ...)
- * @returns {{startMs: number, endMs: number} | null} 当日毫秒时间窗口；phase 缺失时返回 null（不过滤）
- */
-const getMatchDayRange = (
-  day: number
-): { startMs: number; endMs: number } | null => {
-  const phaseStr = String(rawClubData.value?.phase || "");
-  if (phaseStr.length !== 6) return null;
-  const y = 2000 + parseInt(phaseStr.slice(0, 2), 10);
-  const m = parseInt(phaseStr.slice(2, 4), 10) - 1;
-  const d = parseInt(phaseStr.slice(4, 6), 10);
-  const offset = day >= 1 ? day - 1 : day + 6; // 周一为周期起点，周日跨到周末尾
-  const matchDt = new Date(y, m, d + offset);
-  const startMs = new Date(
-    matchDt.getFullYear(),
-    matchDt.getMonth(),
-    matchDt.getDate()
-  ).getTime();
-  return { startMs, endMs: startMs + 24 * 60 * 60 * 1000 };
-};
-
-/**
  * 判断战报 created 时间戳是否落在指定比赛日的当日时间窗口内（秒级/毫秒级均兼容）
  * 服务器接口不按查询日过滤历史记录，客户端按窗口过滤，避免历史数据累计到当天统计。
  *
@@ -2678,7 +2885,7 @@ const getMatchDayRange = (
  * @returns {boolean} 是否属于该比赛日；phase 缺失时恒为 true（不过滤）
  */
 const isRecordInMatchDay = (ts: any, day: number): boolean => {
-  const range = getMatchDayRange(day);
+  const range = getCampDayRange(rawClubData.value?.phase, day);
   if (!range) return true;
   const n = Number(ts);
   const ms = n > 10000000000 ? n : n * 1000;
@@ -2749,7 +2956,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
           tokenId,
           "club_getdefenserecord",
           { targetId: d.roleId, targetIsMirror: !!d.mirror },
-          5000
+          5000,
         );
         if (Array.isArray(defRes?.records)) {
           for (const r of defRes.records) {
@@ -2793,7 +3000,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
                 roleId: d.roleId,
                 name: d.name,
                 legionName: oppo.name || "敌方俱乐部",
-                headImg: d.headImg || "/icons/xiaoyugan.png",
+                headImg: d.headImg || "/icons/logo.png",
                 power: d.power,
               },
             });
@@ -2802,7 +3009,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
       } catch (e) {
         // 忽略单据点拉取失败
       }
-    })
+    }),
   );
 
   // 2. 并发拉取我方防守据点战报
@@ -2814,7 +3021,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
           tokenId,
           "club_getdefenserecord",
           { targetId: m.id || m.roleId, targetIsMirror: !!m.mirror },
-          5000
+          5000,
         );
         if (Array.isArray(defRes?.records)) {
           const list: any[] = [];
@@ -2859,7 +3066,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
                 roleId: r.roleId,
                 name: r.name,
                 legionName: r.legionName || oppo.name || "敌方俱乐部",
-                headImg: r.headImg || "/icons/xiaoyugan.png",
+                headImg: r.headImg || "/icons/logo.png",
                 power: r.power,
               },
             });
@@ -2873,7 +3080,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
           // 计算当周防守胜率并写入周统计
           w.defWinRate =
             w.challengeCnt > 0
-              ? ((w.defWins / w.challengeCnt) * 100).toFixed(1) + "%"
+              ? `${((w.defWins / w.challengeCnt) * 100).toFixed(1)}%`
               : "—";
           w.defWinRateNum =
             w.challengeCnt > 0 ? (w.defWins / w.challengeCnt) * 100 : -1;
@@ -2885,7 +3092,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
       } catch (e) {
         // 忽略单据点拉取失败
       }
-    })
+    }),
   );
 
   await Promise.all([oppDefPromise, ourDefPromise]);
@@ -2960,7 +3167,7 @@ const aggregateAllMemberAttacks = async (tokenId: string, day: number) => {
 const todayBattleStarted = computed(() => {
   const now = new Date();
   const todayKey = `${String(now.getFullYear()).slice(-2)}${String(
-    now.getMonth() + 1
+    now.getMonth() + 1,
   ).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
   if ((rawSiegeData.value?.attackMap?.[todayKey]?.attackCnt || 0) > 0) {
     return true;
@@ -2990,7 +3197,7 @@ const injectAttackStatsIntoOwnMembers = () => {
     const attackWinRateNum =
       realAttackCnt > 0 ? (attackWins / realAttackCnt) * 100 : -1;
     const attackWinRate =
-      realAttackCnt > 0 ? attackWinRateNum.toFixed(1) + "%" : "—";
+      realAttackCnt > 0 ? `${attackWinRateNum.toFixed(1)}%` : "—";
 
     // 判定成员出战状态与出刀次数文本
     let attackStatusText = "0/3 未出战";
@@ -3017,7 +3224,7 @@ const injectAttackStatsIntoOwnMembers = () => {
     const defLosses = Math.max(0, challengeCnt - defWins);
     const defWinRateNum =
       challengeCnt > 0 ? (defWins / challengeCnt) * 100 : -1;
-    const defWinRate = challengeCnt > 0 ? defWinRateNum.toFixed(1) + "%" : "—";
+    const defWinRate = challengeCnt > 0 ? `${defWinRateNum.toFixed(1)}%` : "—";
 
     // 3. 今日未开战时将今日战功归 0，开战后读取各自据点的 score
     const todayScore = todayBattleStarted.value ? m.score || 0 : 0;
@@ -3065,7 +3272,7 @@ const handleMatchDayChange = async (day: number) => {
       tokenId,
       "club_getinfo",
       {},
-      8000
+      8000,
     );
     if (currentFetchToken !== fetchId || selectedMatchDay.value !== day) return;
     const clubData = clubInfoRes?.club || {};
@@ -3088,14 +3295,14 @@ const handleMatchDayChange = async (day: number) => {
     // 2. 实时重建对手据点列表
     const oppDefendersEntries = Object.entries(oppo.defenders || {}) as [
       string,
-      any
+      any,
     ][];
     const initialMembers = oppDefendersEntries.map(
       ([slotKey, d]: [string, any], idx: number) => ({
         slot: Number(slotKey) || idx + 1,
         id: d.roleId,
         name: d.name || `对手成员${idx + 1}`,
-        headImg: d.headImg || "/icons/xiaoyugan.png",
+        headImg: d.headImg || "/icons/logo.png",
         power: 0,
         score: d.score || 0,
         defeated: d.defeated || false,
@@ -3109,13 +3316,13 @@ const handleMatchDayChange = async (day: number) => {
         toyName: "",
         petId: d.petId || 0,
         legionName: oppo.name,
-      })
+      }),
     );
     const oppClubObj = {
       id: oppo.legionId || "未知",
       name: oppo.name,
       serverId: oppo.viewId ? `${oppo.viewId}` : "跨服",
-      logo: oppo.logo || "/icons/xiaoyugan.png",
+      logo: oppo.logo || "/icons/logo.png",
       quenchNum: 0,
       power: oppo.power || 0,
       announcement: "营地挑战匹配对战俱乐部",
@@ -3128,7 +3335,7 @@ const handleMatchDayChange = async (day: number) => {
     if (initialMembers.length > 0) {
       const detailed = await fetchMembersInChunks(
         tokenId,
-        initialMembers.map((o) => ({ id: o.id, base: o }))
+        initialMembers.map((o) => ({ id: o.id, base: o })),
       );
       if (currentFetchToken !== fetchId || selectedMatchDay.value !== day)
         return;
@@ -3153,10 +3360,11 @@ const handleMatchDayChange = async (day: number) => {
 /**
  * 呼出成员对战战报流水对话框
  *
- * @param {Object} player 目标玩家对象
+ * @param {object} player 目标玩家对象
  */
-const openDuelModal = async (player: any) => {
+const openDuelModal = async (player: any, side = selectedSide.value) => {
   targetPlayer.value = player;
+  targetPlayerSide.value = side;
   showDuelModal.value = true;
   modalLoading.value = true;
   playerAttackRecords.value = [];
@@ -3166,7 +3374,7 @@ const openDuelModal = async (player: any) => {
     const tokenId = tokenStore.selectedToken?.id;
     if (!tokenId) return;
 
-    const isOpponent = selectedSide.value === "opponent";
+    const isOpponent = side === "opponent";
 
     if (isOpponent) {
       // 目标是匹配敌方据点守军：
@@ -3175,12 +3383,12 @@ const openDuelModal = async (player: any) => {
         tokenId,
         "club_getdefenserecord",
         { targetId: player.id, targetIsMirror: !!player.mirror },
-        5000
+        5000,
       );
       if (Array.isArray(defRes?.records)) {
         playerDefenseRecords.value = defRes.records
           .filter((r: any) =>
-            isRecordInMatchDay(r.created, selectedMatchDay.value)
+            isRecordInMatchDay(r.created, selectedMatchDay.value),
           )
           .map((r: any) => ({
             attackType: 0,
@@ -3193,7 +3401,7 @@ const openDuelModal = async (player: any) => {
               name: r.name, // 进攻的我方成员
               legionName:
                 r.legionName || battleInfo.value?.ownClub?.name || "我方俱乐部",
-              headImg: r.headImg || "/icons/xiaoyugan.png",
+              headImg: r.headImg || "/icons/logo.png",
               power: r.power,
             },
           }));
@@ -3218,7 +3426,7 @@ const openDuelModal = async (player: any) => {
         ) {
           playerAttackRecords.value = cachedAttackRecords.value
             .filter((r: any) =>
-              isRecordInMatchDay(r.created, selectedMatchDay.value)
+              isRecordInMatchDay(r.created, selectedMatchDay.value),
             )
             .map((r: any) => ({
               attackType: 1,
@@ -3233,7 +3441,7 @@ const openDuelModal = async (player: any) => {
                   r.legionName ||
                   battleInfo.value?.opponentClub?.name ||
                   "敌方俱乐部",
-                headImg: r.headImg || "/icons/xiaoyugan.png",
+                headImg: r.headImg || "/icons/logo.png",
                 power: r.power,
               },
             }));
@@ -3254,12 +3462,12 @@ const openDuelModal = async (player: any) => {
           tokenId,
           "club_getdefenserecord",
           { targetId: player.id, targetIsMirror: !!player.mirror },
-          5000
+          5000,
         );
         if (Array.isArray(defRes?.records)) {
           playerDefenseRecords.value = defRes.records
             .filter((r: any) =>
-              isRecordInMatchDay(r.created, selectedMatchDay.value)
+              isRecordInMatchDay(r.created, selectedMatchDay.value),
             )
             .map((r: any) => ({
               attackType: 0,
@@ -3274,7 +3482,7 @@ const openDuelModal = async (player: any) => {
                   r.legionName ||
                   battleInfo.value?.opponentClub?.name ||
                   "敌方俱乐部",
-                headImg: r.headImg || "/icons/xiaoyugan.png",
+                headImg: r.headImg || "/icons/logo.png",
                 power: r.power,
               },
             }));
@@ -3313,7 +3521,7 @@ const handleExportImage = async () => {
     link.click();
     message.success("长图导出成功！");
   } catch (err: any) {
-    message.error("导出长图失败: " + err.message);
+    message.error(`导出长图失败: ${err.message}`);
   } finally {
     exporting.value = false;
   }
@@ -3359,7 +3567,7 @@ const columns = [
           style: { cursor: "pointer", color: "#1890ff", fontWeight: "600" },
           onClick: () => openDuelModal(row),
         },
-        row.name
+        row.name,
       ),
   },
   {
@@ -3371,7 +3579,7 @@ const columns = [
       h(
         "span",
         { style: { fontWeight: "600", color: "#fa8c16" } },
-        formatPower(row.power)
+        formatPower(row.power),
       ),
   },
   {
@@ -3383,7 +3591,7 @@ const columns = [
       h(
         "span",
         { style: { color: "#ff4d4f", fontWeight: "700" } },
-        row.redQuench
+        row.redQuench,
       ),
   },
   {
@@ -3401,7 +3609,7 @@ const columns = [
           bordered: false,
           color: { color: cfg.value, textColor: "#fff" },
         },
-        { default: () => cfg.name }
+        { default: () => cfg.name },
       );
     },
   },
@@ -3446,7 +3654,7 @@ const columns = [
             { class: "hero-card-pearl" },
             pearlParts.length
               ? pearlParts
-              : h("span", { class: "text-muted" }, "专属鱼灵")
+              : h("span", { class: "text-muted" }, "专属鱼灵"),
           ),
         ]);
       });
@@ -3469,7 +3677,7 @@ const columns = [
       return h(
         NTag,
         { size: "small", bordered: false, color: colorProps },
-        { default: () => type }
+        { default: () => type },
       );
     },
   },
@@ -3482,7 +3690,7 @@ const columns = [
       h(
         NButton,
         { size: "tiny", type: "primary", onClick: () => openDuelModal(row) },
-        { default: () => "对战详情" }
+        { default: () => "对战详情" },
       ),
   },
 ];
@@ -3492,7 +3700,7 @@ watch(
   () => tokenStore.selectedToken?.id,
   (newId) => {
     if (newId) fetchCampChallengeData();
-  }
+  },
 );
 
 onMounted(() => {
@@ -3500,6 +3708,7 @@ onMounted(() => {
     fetchCampChallengeData();
   }
 });
+useSectionTab('campChallengeGroup', activeViewTab, ['battleMap', 'todayDetails', 'weekRoster', 'lineupTable'])
 </script>
 
 <style scoped>
@@ -3755,7 +3964,7 @@ onMounted(() => {
 }
 
 .metric-value.win-stat {
-  color: #10b981;
+  color: #2584ed;
 }
 
 .metric-value.dan-value {
@@ -4053,7 +4262,7 @@ onMounted(() => {
 }
 
 .combat-item.combat-win {
-  border-left: 4px solid #10b981;
+  border-left: 4px solid #2584ed;
   background: rgba(16, 185, 129, 0.03);
 }
 
@@ -4192,39 +4401,242 @@ onMounted(() => {
   align-items: center;
 }
 
+.map-layout-note {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.map-scroll-hint {
+  color: #2563eb;
+}
+
+.camp-regions-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.camp-regions {
+  display: flex;
+  flex-direction: column;
+  min-width: 1100px;
+  gap: 14px;
+}
+
+.camp-region {
+  --region-accent: #2563eb;
+  --region-tint: #eff6ff;
+  border: 1px solid var(--n-border-color, #e2e8f0);
+  border-radius: 12px;
+  background: var(--n-card-color, #fff);
+  padding: 12px;
+}
+
+.camp-region-middle {
+  --region-accent: #7c3aed;
+  --region-tint: #f5f3ff;
+}
+
+.camp-region-lower {
+  --region-accent: #0369a1;
+  --region-tint: #e0f2fe;
+}
+
+.region-title,
+.region-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.region-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.region-title,
+.region-summary {
+  white-space: nowrap;
+}
+
+.region-summary {
+  justify-self: end;
+}
+
+.region-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.region-defeated-count,
+.region-attacks-needed {
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+
+.region-defeated-count {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.region-defeated-count.is-complete,
+.region-attacks-needed.is-defeat {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.region-attacks-needed.is-hard {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.region-attacks-needed.is-inferno {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.region-progress-pending {
+  color: #64748b;
+}
+
+.region-number {
+  border-radius: 6px;
+  background: var(--region-tint);
+  color: var(--region-accent);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.region-name {
+  color: var(--n-text-color, #334155);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.region-range,
+.region-summary {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.region-summary strong {
+  color: var(--region-accent);
+  font-size: 14px;
+}
+
 .fortress-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(140px, 1fr);
+  gap: 10px;
 }
 
 .fortress-card {
   position: relative;
+  box-sizing: border-box;
+  min-width: 0;
   background: var(--n-card-color, #ffffff);
   border-radius: 10px;
   border: 1px solid var(--n-border-color, #e2e8f0);
-  padding: 12px 14px;
+  padding: 9px 10px 0;
   cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 7px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 }
 
 .fortress-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
   border-color: #3b82f6;
 }
 
+.fortress-card:focus-visible,
+.camp-regions-scroll:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+.fortress-card.is-muted {
+  opacity: 0.4;
+}
+
+.fortress-card.is-muted:hover,
+.fortress-card.is-muted:focus-visible {
+  opacity: 0.85;
+}
+
+.fortress-card.is-empty,
+.fortress-card.is-empty:hover {
+  background: rgba(148, 163, 184, 0.05);
+  border: 1px dashed #cbd5e1;
+  box-shadow: none;
+  cursor: default;
+  transform: none;
+}
+
+.empty-slot-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-bottom: 10px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.empty-slot-symbol {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 50%;
+  font-size: 16px;
+}
+
+.fortress-card.is-unknown .empty-slot-content {
+  color: #b45309;
+}
+
 .fortress-card.is-defeated {
-  background: linear-gradient(
-    180deg,
-    rgba(239, 68, 68, 0.04) 0%,
-    rgba(239, 68, 68, 0.01) 100%
-  );
-  border-color: rgba(239, 68, 68, 0.3);
+  background: linear-gradient(135deg, #fecaca 0%, #fee2e2 100%);
+  border-color: #f87171;
+}
+
+.fortress-card.is-defeated .slot-badge {
+  background: rgba(185, 28, 28, 0.1);
+  color: #991b1b;
+}
+
+.fortress-card.is-defeated .member-name {
+  color: #7f1d1d;
+}
+
+.fortress-card.is-defeated .card-footer-bar {
+  border-top-color: #fca5a5;
+  color: #991b1b;
 }
 
 .fortress-card.is-alive {
@@ -4244,15 +4656,17 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .slot-badge {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 700;
   color: #64748b;
   background: rgba(100, 116, 139, 0.1);
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: 6px;
 }
 
@@ -4263,29 +4677,28 @@ onMounted(() => {
 
 .stamp {
   font-size: 11px;
+  line-height: 16px;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: 4px;
-  letter-spacing: 0.5px;
 }
 
 .stamp-defeated {
-  color: #ef4444;
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px dashed #ef4444;
+  color: #fff;
+  background: #dc2626;
+  border: 1px solid #b91c1c;
 }
 
 .stamp-alive {
-  color: #10b981;
+  color: #2584ed;
   background: rgba(16, 185, 129, 0.12);
-  border: 1px solid #10b981;
+  border: 1px solid #2584ed;
 }
 
 .card-body {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 9px;
 }
 
 .avatar-box {
@@ -4296,7 +4709,8 @@ onMounted(() => {
 .red-quench-tag {
   position: absolute;
   bottom: -4px;
-  right: -6px;
+  right: -5px;
+  height: 16px;
   font-size: 10px;
   font-weight: 800;
   background: #ff4d4f;
@@ -4304,39 +4718,74 @@ onMounted(() => {
   padding: 0 4px;
 }
 
+.red-quench-tag.is-pending {
+  background: #d97706;
+}
+
 .member-detail {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
 }
 
 .member-name {
   font-size: 14px;
+  line-height: 19px;
   font-weight: 700;
   color: var(--n-text-color);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .member-power {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 700;
-  color: #f59e0b;
-  margin-bottom: 4px;
+  color: #b45309;
+  margin-bottom: 3px;
+}
+
+.member-lineup {
+  display: flex;
+  gap: 4px;
+}
+
+.member-lineup :deep(.n-tag) {
+  flex-shrink: 0;
+}
+
+.member-lineup .lineup-tag {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.lineup-tag :deep(.n-tag__content) {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .card-footer-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-top: 1px dashed var(--n-border-color, #e2e8f0);
-  padding-top: 8px;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: auto -10px 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 0 0 9px 9px;
+  padding: 6px 8px;
   font-size: 11px;
+  line-height: 16px;
 }
 
 .combat-stat-text {
   color: #64748b;
+  font-variant-numeric: tabular-nums;
 }
 
 .combat-stat-text .num {
@@ -4345,12 +4794,33 @@ onMounted(() => {
 }
 
 .combat-stat-text .num.error {
-  color: #ef4444;
+  color: #dc2626;
 }
 
 .card-action-hint {
-  color: #3b82f6;
+  flex-shrink: 0;
+  color: #2563eb;
   font-weight: 600;
+}
+
+.card-footer-bar.is-weakened {
+  background: #f3e8ff;
+  border-top-color: #e9d5ff;
+  color: #6b21a8;
+}
+
+.card-footer-bar.is-critical {
+  background: #fee2e2;
+  border-top-color: #fecaca;
+  color: #991b1b;
+}
+
+.card-footer-bar:is(.is-weakened, .is-critical)
+  :is(.combat-stat-text, .num, .card-action-hint),
+.fortress-card.is-defeated
+  .card-footer-bar
+  :is(.combat-stat-text, .num, .card-action-hint) {
+  color: inherit;
 }
 
 /* ================= 视图 2：今日公会对战详细 (催刀督战) ================= */
@@ -4406,7 +4876,7 @@ onMounted(() => {
 }
 
 .score-num.own-text {
-  color: #10b981;
+  color: #2584ed;
 }
 
 .score-num.oppo-text {
@@ -4479,7 +4949,7 @@ onMounted(() => {
 .score-gap-badge.lead {
   background: rgba(16, 185, 129, 0.2);
   color: #34d399;
-  border: 1px solid #10b981;
+  border: 1px solid #2584ed;
 }
 
 .score-gap-badge.lag {
@@ -4529,7 +4999,7 @@ onMounted(() => {
 }
 
 .comparison-fill-left {
-  background: linear-gradient(90deg, #38bdf8, #10b981);
+  background: linear-gradient(90deg, #38bdf8, #2584ed);
   height: 100%;
   transition: width 0.4s ease;
 }
@@ -4607,6 +5077,91 @@ onMounted(() => {
 
 .member-reminder-tag:hover {
   transform: scale(1.05);
+}
+
+.attendance-table-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.attendance-members-table {
+  --attendance-accent: #ef4444;
+  --attendance-hover: rgba(239, 68, 68, 0.08);
+  width: 100%;
+  min-width: 1080px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.attendance-members-table.is-incomplete {
+  --attendance-accent: #b45309;
+  --attendance-hover: rgba(245, 158, 11, 0.08);
+}
+
+.attendance-members-table td {
+  padding: 0;
+  border: 1px solid var(--n-border-color, #e2e8f0);
+  vertical-align: top;
+}
+
+.attendance-member-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--n-text-color, #334155);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.attendance-member-button:hover,
+.attendance-member-button:focus-visible {
+  background: var(--attendance-hover);
+}
+
+.attendance-member-button:focus-visible {
+  outline: 2px solid var(--attendance-accent);
+  outline-offset: -2px;
+}
+
+.attendance-member-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attendance-member-power,
+.attendance-member-status {
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.attendance-member-power {
+  color: var(--n-text-color-3, #64748b);
+}
+
+.attendance-member-status {
+  color: var(--attendance-accent);
+}
+
+.attendance-member-club-power {
+  color: var(--n-text-color-3, #64748b);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .table-card {
@@ -4692,7 +5247,7 @@ onMounted(() => {
 }
 
 .group-rank-card.is-own-club {
-  border: 2px solid #10b981;
+  border: 2px solid #2584ed;
   background: rgba(16, 185, 129, 0.04);
 }
 
@@ -4747,5 +5302,27 @@ onMounted(() => {
 .club-rank-score .score-unit {
   font-size: 12px;
   color: #94a3b8;
+}
+@media (max-width: 768px) {
+  .camp-regions, .camp-region, .region-header { min-width: 0; }
+  .camp-region, .attendance-control-panel { padding: 8px; }
+  .region-header { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .region-summary { justify-self: start; }
+  .region-progress { flex-wrap: wrap; justify-content: flex-start; }
+  .fortress-grid {
+    grid-template-columns: repeat(5, minmax(176px, 1fr));
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 6px;
+  }
+  .fortress-card { scroll-snap-align: start; }
+  .attendance-members-table { min-width: 0; display: block; }
+  .attendance-members-table colgroup, .attendance-members-table td:empty { display: none; }
+  .attendance-members-table tbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); }
+  .attendance-members-table tr { display: contents; }
+  .attendance-members-table td { display: block; min-width: 0; }
+  .attendance-header > div { flex-wrap: wrap; max-width: 100%; }
+  .attendance-header .att-actions { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 6px; }
+  .attendance-header .att-actions .n-button { width: 100%; font-size: 12px; }
 }
 </style>

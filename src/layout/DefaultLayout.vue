@@ -4,9 +4,9 @@
       <div class="nav-container">
         <div class="nav-brand">
           <img src="/icons/logo.png" alt="logo" class="brand-logo">
-          <button class="brand-toggle" @click="isMobileMenuOpen = true">
+          <button class="brand-toggle" @click="phone ? showAll() : isMobileMenuOpen = true">
             <n-icon><Menu /></n-icon>
-            <span class="brand-text">XYZW 控制台</span>
+            <span class="brand-text">{{phone ? title : "隐月助手"}}</span>
           </button>
         </div>
 
@@ -58,6 +58,7 @@
         </div>
 
         <div class="nav-user">
+          <button v-if="phone && !isAdmin" class="m-role" @click="picking=true">{{ store.selectedToken?.name || '切换角色' }} ▾</button>
           <ThemeToggle />
           <n-dropdown :options="userMenuOptions" @select="handleUserAction">
             <div class="user-info">
@@ -118,6 +119,15 @@
       </div>
     </n-drawer>
 
+    <n-drawer v-model:show="picking" placement="bottom" height="65dvh" class="m-drawer">
+      <n-drawer-content title="切换角色" closable>
+        <n-input v-model:value="filter" placeholder="搜索角色" clearable />
+        <button v-for="token in matches" :key="token.id" class="m-choice" @click="pick(token)">
+          {{token.name}}<span v-if="token.id===store.selectedToken?.id">当前</span>
+        </button>
+        <router-link to="/tokens" class="m-choice" @click="picking=false">管理或导入角色 ›</router-link>
+      </n-drawer-content>
+    </n-drawer>
     <div class="main">
       <router-view />
     </div>
@@ -125,7 +135,10 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { usePhone } from '@/mobile/catalog'
+import { useTokenStore } from '@/stores/tokenStore'
+import { useRoute } from 'vue-router'
+import { computed, ref, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import {
@@ -145,6 +158,18 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import ThemeToggle from '@/components/Common/ThemeToggle.vue'
 
+const phone=usePhone()
+const route=useRoute()
+const store=useTokenStore()
+const showAll=inject('showMobileDirectory')
+const picking=ref(false), filter=ref('')
+const matches=computed(()=>store.gameTokens.filter(t=>t.name?.toLowerCase().includes(filter.value.trim().toLowerCase())))
+function pick(token){
+  if(token.id!==store.selectedToken?.id)store.selectToken(token.id)
+  picking.value=false
+  filter.value=''
+}
+const title=computed(()=>({Dashboard:'隐月助手',GameFeatures:'游戏功能',BatchDailyTasks:'批量任务',ServerScheduledTasks:'自动任务',PushingLevels:'战斗推关',Profile:'个人设置',AdminUsers:'用户管理',AdminClubCampSystem:'自动打营地',AdminClubCarSystem:'发车管理'})[route.name] || '隐月助手')
 const authStore = useAuthStore()
 const router = useRouter()
 const message = useMessage()

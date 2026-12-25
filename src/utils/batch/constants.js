@@ -28,6 +28,25 @@ export const bossTimesOptions = [0, 1, 2, 3, 4].map((v) => ({
   value: v,
 }));
 
+const towerCombo = "batchUseAndMergeItems";
+const towerSteps = ["batchClaimFreeEnergy", "batchUseItems", "batchMergeItems"];
+
+// 全选和导入时优先保留组合任务。手动切换时，以刚勾选的选项为准。
+export function normalizeTowerTasks(names, previous = []) {
+  const selected = new Set(names);
+  if (selected.has(towerCombo)) {
+    if (
+      previous.includes(towerCombo) &&
+      towerSteps.some((step) => selected.has(step))
+    ) {
+      selected.delete(towerCombo);
+    } else {
+      for (const step of towerSteps) selected.delete(step);
+    }
+  }
+  return [...selected];
+}
+
 // 可用的定时任务列表
 export const availableTasks = [
   { label: "日常任务", value: "startBatch" },
@@ -61,6 +80,7 @@ export const availableTasks = [
   { label: "批量领取功法残卷", value: "batchLegacyClaim" },
   { label: "批量赠送功法残卷", value: "batchLegacyGiftSendEnhanced" },
   { label: "一键使用怪异塔道具", value: "batchUseItems" },
+  { label: "怪异塔一键完成", value: "batchUseAndMergeItems" },
   { label: "一键怪异塔合成", value: "batchMergeItems" },
   { label: "一键领取蟠桃园任务", value: "batchClaimPeachTasks" },
   { label: "一键扫荡灯神", value: "batchGenieSweep" },
@@ -126,6 +146,7 @@ export const defaultSettings = {
   claimHangUp: true,
   claimEmail: true,
   blackMarketPurchase: true,
+  appointEvent: true,
 };
 
 // 默认批量设置
@@ -167,6 +188,7 @@ export const defaultTemplate = {
   claimHangUp: true,
   claimEmail: true,
   blackMarketPurchase: true,
+  appointEvent: true,
 };
 
 // 默认任务表单

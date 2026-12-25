@@ -4,6 +4,8 @@
  */
 
 import fs from 'fs'
+import { addEventAppointment } from '../shared/eventAppointment.js'
+import { runMergeTask, towerErrorCode } from '../shared/weirdTower.js'
 
 const generateRandomSeed = (lastLoginTime) => {
   if (!lastLoginTime) return 0
@@ -187,6 +189,7 @@ export class ServerDailyTaskRunner {
       claimHangUp: true,
       claimEmail: true,
       blackMarketPurchase: true,
+      appointEvent: true,
       commandDelay: 500,
       taskDelay: 500,
       ...settings,
@@ -433,6 +436,20 @@ export class ServerDailyTaskRunner {
     switch (taskName) {
       case 'startBatch': return this.run(callbacks)
       case 'climbTower': return this.climbTower(callbacks)
+      case 'batchUseAndMergeItems': {
+        this.callbacks = callbacks
+        const send = (cmd, params = { actType: 1 }, timeout = 5000) =>
+          this.wsClient.sendWithPromise(cmd, params, timeout)
+        try {
+          await this.restoreSession(this.wsClient)
+          const { totalUsed, mergeRounds } = await runMergeTask(send, (text, type) => this.log(text, type), true)
+          this.log(`怪异塔完成，使用钥匙 ${totalUsed} 个，合成 ${mergeRounds} 轮`, 'success')
+        } catch (error) {
+          if (towerErrorCode(error) !== 200160) throw error
+          this.log('怪异塔未开启，已跳过', 'info')
+        }
+        return
+      }
       default:
         throw new Error(`未知任务: ${taskName}`)
     }
@@ -502,6 +519,10 @@ export class ServerDailyTaskRunner {
     const settings = this.settings
 
     const taskList = []
+    addEventAppointment(taskList, settings,
+      (cmd, params) => this.wsClient.sendWithPromise(cmd, params, 8000),
+      (text, type) => this.log(text, type),
+    )
 
     // 答题固定纳入每日任务流程，不需要额外勾选
     taskList.push({

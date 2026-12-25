@@ -436,6 +436,8 @@ export function registerDefaultCommands(reg) {
     .register("activity_actegamestageclaim", { actId: 0 })
 
     // 逐鹿盐山竞猜
+    .register("pkroom_getfightroominfo")
+    .register("pkroom_appoint")
     .register("apex_getroleinfo")
     .register("apex_getguesslist", { scheduleId: 0, idx: 0 })
     .register("apex_guess", { teamId: "" })
@@ -1108,6 +1110,8 @@ export class XyzwWebSocketClient {
       fight_levelresp: "fight_level",
       studyresp: "study_startgame",
       role_getroleinforesp: "role_getroleinfo",
+      pkroom_getfightroominforesp: "pkroom_getfightroominfo",
+      pkroom_appointresp: "pkroom_appoint",
       apex_getroleinforesp: "apex_getroleinfo",
       apex_getguesslistresp: "apex_getguesslist",
       apex_guessresp: "apex_guess",

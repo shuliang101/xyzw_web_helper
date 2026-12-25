@@ -4,7 +4,7 @@
       <div class="left">
         <span class="title">查询日期:</span>
         <div class="peach-date-dropdown">
-          <n-tag type="info" class="peach-date-tag" @click="togglePeachCalendar">
+          <n-tag type="info" class="peach-date-tag" @click="!batchDuelRunning && togglePeachCalendar()">
             {{ queryDate }}
           </n-tag>
           <div v-if="peachCalendarOpen" class="peach-calendar-panel">
@@ -37,7 +37,7 @@
           type="warning"
           :disabled="!opponentMembers.length || batchDuelRunning"
           :loading="batchDuelRunning"
-          @click="handleBatchDuel"
+          v-if="!phone" @click="handleBatchDuel()"
           class="action-btn batch-duel-btn"
           style="margin-right: 8px"
         >
@@ -50,7 +50,7 @@
               <Copy />
             </n-icon></template>导出图片
         </n-button>
-        <n-button size="small" :disabled="loading" @click="fetchBattleRecordsByDate" class="refresh-btn">
+        <n-button size="small" :disabled="loading || batchDuelRunning" @click="fetchBattleRecordsByDate(queryDate)" class="refresh-btn">
           <template #icon>
             <n-icon>
               <Refresh />
@@ -127,6 +127,9 @@
           {{ item.name }} ({{ item.count }})
         </n-tag>
       </div>
+      <PeachMembers v-if="phone" :members="opponentMembers" :results="battleSimResults"
+        :running="batchDuelRunning" :rounds="ROUNDS" :format-power="formatPower"
+        @detail="fetchTargetInfo" @start="handleBatchDuel" @stop="stopDuel" />
       <n-data-table :columns="columns" :data="opponentMembers" :bordered="false" size="small" striped
         :scroll-x="1400"
         class="members-data-table"
@@ -139,10 +142,10 @@
     </div>
 
     <!-- 玩家信息模态框 -->
-    <n-modal v-model:show="showPlayerInfoModal" preset="card" title="对手信息" :style="{ width: '800px' }" :bordered="false"
+    <n-modal :auto-focus="false" v-model:show="showPlayerInfoModal" preset="card" title="对手信息" :style="{ width: '800px' }" :bordered="false"
       :segmented="{ content: 'soft', footer: 'soft' }" :show-close="false">
       <template #header-extra>
-        <span v-if="playerInfo" class="player-id">ID: {{ playerInfo.id }}</span>
+        <PlayerId v-if="playerInfo" :role-id="playerInfo.id" />
       </template>
 
       <div v-if="playerInfo" class="player-info-content">
@@ -171,136 +174,8 @@
           </div>
         </div>
 
-        <div class="action-section">
-          <div style="display: flex; align-items: center; gap: 8px; flex: 1">
-            <div class="fight-count-container">
-              <label for="fightCount" class="fight-count-label">切磋次数:</label>
-              <n-input id="fightCount" v-model:value="fightCount" type="number" placeholder="请输入切磋次数" min="1" max="100"
-                :step="1" class="fight-count-input" size="small" @input="validateFightCount" />
-              <div class="fight-count-hint">范围: 1-100</div>
-            </div>
-            <n-button type="tertiary" @click="showPlayerInfoModal = false" size="small" style="margin-right: 8px">
-              关闭
-            </n-button>
-          </div>
-          <n-button type="primary" @click="handleDuel" :disabled="!isFightCountValid">
-            切磋
-          </n-button>
-        </div>
-
-        <!-- 切磋进度和结果 -->
-        <div v-if="fightProgress.visible" class="fight-progress">
-          <div class="progress-info">
-            <div class="progress-title">切磋进行中</div>
-            <div class="progress-stats">
-              <span>总次数: {{ fightProgress.totalCount }}</span>
-              <span>已完成: {{ fightProgress.completedCount }}</span>
-              <span>剩余: {{ fightProgress.remainingCount }}</span>
-              <span>胜: {{ fightProgress.winCount }}</span>
-              <span>负: {{ fightProgress.lossCount }}</span>
-            </div>
-          </div>
-          <n-progress type="line" :percentage="fightProgress.percentage" :show-indicator="false" :stroke-width="8"
-            status="processing" />
-        </div>
-
-        <!-- 最终结果统计 -->
-        <div v-if="fightResult.visible" class="fight-result">
-          <!-- 结果标题和统计信息 -->
-          <div class="result-header">
-            <h4 class="result-title">切磋结果</h4>
-            <div class="result-summary">
-              <div class="summary-item">
-                <span class="summary-label">总次数：</span>
-                <span class="summary-value">{{ fightResult.totalCount }}</span>
-              </div>
-              <div class="summary-item">
-                <span class="summary-label">胜：</span>
-                <span class="summary-value win">{{
-                  fightResult.winCount
-                }}</span>
-              </div>
-              <div class="summary-item">
-                <span class="summary-label">负：</span>
-                <span class="summary-value loss">{{
-                  fightResult.lossCount
-                }}</span>
-              </div>
-              <div class="summary-item">
-                <span class="summary-label">胜率：</span>
-                <span class="summary-value">{{
-                  (
-                    (fightResult.winCount / fightResult.totalCount) *
-                    100
-                  ).toFixed(2)
-                }}%</span>
-              </div>
-              <div class="summary-item">
-                <span class="summary-label">我方掉将率：</span>
-                <span class="summary-value">{{
-                  (
-                    (dieStats.ourDieHeroGameCount / fightResult.totalCount) *
-                    100
-                  ).toFixed(2)
-                }}%</span>
-              </div>
-              <div class="summary-item">
-                <span class="summary-label">敌方掉将率：</span>
-                <span class="summary-value">{{
-                  (
-                    (dieStats.enemyDieHeroGameCount /
-                      fightResult.totalCount) *
-                    100
-                  ).toFixed(2)
-                }}%</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 战斗结果列表 -->
-          <div class="result-list">
-            <div v-for="(battle, index) in fightResult.resultCount" :key="index"
-              :class="['battle-result-item', battle.isWin ? 'win' : 'loss']">
-              <div class="battle-header">
-                <span class="battle-index">第 {{ index + 1 }} 场</span>
-                <n-tag :type="battle.isWin ? 'success' : 'error'" size="small">
-                  {{ battle.isWin ? "胜利" : "失败" }}
-                </n-tag>
-              </div>
-
-              <div class="battle-details">
-                <div class="battle-side left-side">
-                  <n-avatar round :size="32" :src="battle.leftheadImg" class="side-avatar" />
-                  <div class="side-info">
-                    <span class="side-name">{{
-                      battle.leftName || "未知"
-                    }}</span>
-                    <span class="side-power">战力: {{ battle.leftpower }}</span>
-                    <span class="side-die">掉将: {{ battle.leftDieHero }} 个</span>
-                  </div>
-                </div>
-
-                <div class="battle-vs">VS</div>
-
-                <div class="battle-side right-side">
-                  <n-avatar round :size="32" :src="battle.rightheadImg" class="side-avatar" />
-                  <div class="side-info">
-                    <span class="side-name">{{
-                      battle.rightName || "未知"
-                    }}</span>
-                    <span class="side-power">战力: {{ battle.rightpower }}</span>
-                    <span class="side-die">掉将: {{ battle.rightDieHero }} 个</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="result-actions">
-            <n-button type="primary" @click="resetFightResult">重新切磋</n-button>
-            <n-button @click="fightResult.visible = false">关闭结果</n-button>
-          </div>
-        </div>
+        <FightPvp v-if="showPlayerInfoModal" :opponent="playerInfo" :disabled="batchDuelRunning || queryLoading" />
+        <n-button block @click="showPlayerInfoModal = false">关闭</n-button>
 
         <div class="player-heroes">
           <h4>武将阵容</h4>
@@ -454,6 +329,11 @@
 </template>
 
 <script setup>
+import FightPvp from '@/components/cards/FightPvp.vue'
+import PlayerId from '@/components/Common/PlayerId.vue'
+import PeachMembers from '@/mobile/PeachMembers.vue'
+import { usePhone } from '@/mobile/catalog'
+import { onBeforeUnmount } from 'vue'
 import { ref, onMounted, computed, h, reactive, watch } from "vue";
 import {
   useMessage,
@@ -683,46 +563,10 @@ const queryTargetId = ref("");
 const showPlayerInfoModal = ref(false);
 const playerInfo = ref(null);
 
-// 新增切磋次数相关状态
-const fightCount = ref(1);
-const isFightCountValid = ref(true);
-
-// 切磋进度状态
-const fightProgress = reactive({
-  visible: false,
-  totalCount: 0,
-  completedCount: 0,
-  remainingCount: 0,
-  winCount: 0,
-  lossCount: 0,
-  percentage: 0,
-});
-
-// 最终结果状态
-const fightResult = reactive({
-  visible: false,
-  totalCount: 0,
-  winCount: 0,
-  lossCount: 0,
-  winRate: 0,
-  ourDieRate: 0,
-  enemyDieRate: 0,
-  resultCount: [], // 存储每场战斗的详细结果
-});
-
-// 切磋历史记录
-const fightHistory = ref([]);
-
 // 一键挑战：按角色 ID 保存模拟进度与战绩
 const battleSimResults = ref({});
 // 一键挑战是否正在运行
 const batchDuelRunning = ref(false);
-
-// 掉将统计
-const dieStats = reactive({
-  ourDieHeroGameCount: 0,
-  enemyDieHeroGameCount: 0,
-});
 
 // 武将详情模态框状态
 const showHeroModal = ref(false);
@@ -821,51 +665,6 @@ const getHeroInfo = (heroObj) => {
   return { redCount, holeCount, heroList };
 };
 
-// 验证切磋次数
-const validateFightCount = (value) => {
-  const num = parseInt(value);
-  isFightCountValid.value = !isNaN(num) && num >= 1 && num <= 100;
-};
-
-// 重置切磋结果
-const resetFightResult = () => {
-  fightResult.visible = false;
-  fightProgress.visible = false;
-  fightHistory.value = [];
-  dieStats.ourDieHeroGameCount = 0;
-  dieStats.enemyDieHeroGameCount = 0;
-  fightCount.value = 1;
-  validateFightCount(1);
-};
-
-// 更新切磋进度
-const updateFightProgress = (completedCount, winCount, lossCount) => {
-  fightProgress.completedCount = completedCount;
-  fightProgress.winCount = winCount;
-  fightProgress.lossCount = lossCount;
-  fightProgress.remainingCount = fightProgress.totalCount - completedCount;
-  fightProgress.percentage = Math.round(
-    (completedCount / fightProgress.totalCount) * 100,
-  );
-};
-
-// 计算最终结果
-const calculateFinalResult = (winCount, lossCount, resultCount) => {
-  fightResult.totalCount = fightProgress.totalCount;
-  fightResult.winCount = winCount;
-  fightResult.lossCount = lossCount;
-  fightResult.winRate = Math.round((winCount / fightProgress.totalCount) * 100);
-  fightResult.ourDieRate = Math.round(
-    (dieStats.ourDieHeroGameCount / fightProgress.totalCount) * 100,
-  );
-  fightResult.enemyDieRate = Math.round(
-    (dieStats.enemyDieHeroGameCount / fightProgress.totalCount) * 100,
-  );
-  fightResult.resultCount = resultCount; // 存储每场战斗的详细结果
-  fightResult.visible = true;
-  fightProgress.visible = false;
-};
-
 // 新增查询对手信息功能
 const fetchTargetInfo = async (roleId) => {
   if (!selectedTokenId.value) {
@@ -882,8 +681,6 @@ const fetchTargetInfo = async (roleId) => {
     return;
   }
 
-  // 重置之前的切磋结果
-  resetFightResult();
 
   queryLoading.value = true;
   queryTargetId.value = roleId;
@@ -1000,165 +797,35 @@ const handleHeroClick = (hero) => {
   }
 };
 
-// 切磋功能处理 - 支持连续切磋
-const handleDuel = async () => {
-  if (!playerInfo.value) return;
-
-  // 验证切磋次数
-  validateFightCount(fightCount.value);
-  if (!isFightCountValid.value) {
-    message.error("请输入有效的切磋次数 (1-100)");
-    return;
-  }
-
-  const totalCount = parseInt(fightCount.value);
-  message.info(`开始连续切磋: ${playerInfo.value.name}，共${totalCount}次`);
-
-  if (!tokenStore.selectedToken) {
-    message.warning("请先选择游戏角色");
-    return;
-  }
-
-  const tokenId = tokenStore.selectedToken.id;
-
-  // 检查WebSocket连接
-  const wsStatus = tokenStore.getWebSocketStatus(tokenId);
-  if (wsStatus !== "connected") {
-    message.error("WebSocket未连接，无法发起切磋");
-    return;
-  }
-
-  queryLoading.value = true;
-
-  // 初始化切磋进度
-  fightProgress.visible = true;
-  fightProgress.totalCount = totalCount;
-  fightProgress.completedCount = 0;
-  fightProgress.remainingCount = totalCount;
-  fightProgress.winCount = 0;
-  fightProgress.lossCount = 0;
-  fightProgress.percentage = 0;
-
-  // 重置掉将统计
-  dieStats.ourDieHeroGameCount = 0;
-  dieStats.enemyDieHeroGameCount = 0;
-
-  // 重置历史记录
-  fightHistory.value = [];
-
-  try {
-    let winCount = 0;
-    let lossCount = 0;
-    let resultCount = []; // 存储每场战斗的详细结果
-
-    // 重置掉将统计
-    dieStats.ourDieHeroGameCount = 0;
-    dieStats.enemyDieHeroGameCount = 0;
-
-    // 执行连续切磋
-    for (let i = 0; i < totalCount; i++) {
-      message.info(`正在进行第 ${i + 1}/${totalCount} 场切磋`);
-
-      // 调用实际的切磋API
-      const result = await tokenStore.sendMessageWithPromise(
-        tokenId,
-        "fight_startpvp",
-        {
-          targetId: playerInfo.value.id,
-        },
-        10000,
-      );
-
-      console.log(`第 ${i + 1} 场切磋结果:`, result);
-
-      if (result && result.battleData) {
-        // 处理掉将情况
-        let leftCount = 0;
-        let rightCount = 0;
-
-        // 检查我方掉将情况
-        if (result.battleData.result?.sponsor?.teamInfo) {
-          result.battleData.result.sponsor.teamInfo.forEach((item) => {
-            if (item.hp == 0) {
-              leftCount++;
-            }
-          });
-        }
-
-        // 检查敌方掉将情况
-        if (result.battleData.result?.accept?.teamInfo) {
-          result.battleData.result.accept.teamInfo.forEach((item) => {
-            if (item.hp == 0) {
-              rightCount++;
-            }
-          });
-        }
-
-        // 构建战斗结果对象
-        const battleResult = {
-          isWin: result.battleData.result?.isWin || false,
-          leftName: result.battleData.leftTeam?.name || "未知",
-          leftheadImg: result.battleData.leftTeam?.headImg || "",
-          leftpower: formatPower(result.battleData.leftTeam?.power || 0),
-          leftDieHero: leftCount,
-          rightName: result.battleData.rightTeam?.name || "未知",
-          rightheadImg: result.battleData.rightTeam?.headImg || "",
-          rightpower: formatPower(result.battleData.rightTeam?.power || 0),
-          rightDieHero: rightCount,
-        };
-
-        // 保存到结果数组
-        resultCount.push(battleResult);
-
-        // 更新掉将统计
-        if (leftCount > 0) {
-          dieStats.ourDieHeroGameCount++;
-        }
-        if (rightCount > 0) {
-          dieStats.enemyDieHeroGameCount++;
-        }
-
-        // 更新胜负计数
-        if (battleResult.isWin) {
-          winCount++;
-        } else {
-          lossCount++;
-        }
-
-        // 更新切磋进度
-        updateFightProgress(i + 1, winCount, lossCount);
-
-        // 短暂延迟，避免请求过于频繁
-        if (i < totalCount - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
-        }
-      } else {
-        // 单场切磋失败，继续下一场
-        message.warning(
-          `第 ${i + 1} 场切磋失败: ${result?.message || "未返回战斗数据"}`,
-        );
-        lossCount++;
-        updateFightProgress(i + 1, winCount, lossCount);
-      }
-    }
-
-    // 所有切磋完成，计算最终结果
-    calculateFinalResult(winCount, lossCount, resultCount);
-
-    message.success(`连续切磋完成，共${totalCount}场`);
-  } catch (error) {
-    console.error("连续切磋失败:", error);
-    message.error(`连续切磋失败: ${error.message || "网络错误"}`);
-    fightProgress.visible = false;
-  } finally {
-    queryLoading.value = false;
-    // 不关闭模态框，让用户可以继续查看或再次切磋
-  }
-};
-
 // 一键挑战：串行对每个对手切磋5次，结果写入 battleSimResults
 const ROUNDS = 5;
-const handleBatchDuel = async () => {
+const phone = usePhone()
+let stopped = false
+let finishDelay
+function waitForDuel(ms) {
+  if (stopped) return Promise.resolve()
+  return new Promise(resolve => {
+    const timer = setTimeout(finish, ms)
+    function finish() {
+      clearTimeout(timer)
+      finishDelay = undefined
+      resolve()
+    }
+    finishDelay = finish
+  })
+}
+function stopDuel(){
+  finishDelay?.()
+  stopped = true
+  for(const result of Object.values(battleSimResults.value)){
+    if(['pending','fighting'].includes(result.status))result.status='stopped'
+  }
+}
+onBeforeUnmount(stopDuel)
+const handleBatchDuel = async (targets=opponentMembers.value) => {
+  if (batchDuelRunning.value || queryLoading.value || !targets.length) return
+  stopped=false
+  const opponents=[...targets]
   if (!opponentMembers.value.length) {
     message.warning("请先加载对手列表");
     return;
@@ -1175,8 +842,8 @@ const handleBatchDuel = async () => {
   }
 
   batchDuelRunning.value = true;
-  const init = {};
-  opponentMembers.value.forEach((m) => {
+  const init = {...battleSimResults.value};
+  opponents.forEach((m) => {
     init[m.id] = { status: "pending", winRate: null, fullWinRate: null };
   });
   battleSimResults.value = init;
@@ -1198,7 +865,8 @@ const handleBatchDuel = async () => {
       if (result && result.code === RATE_LIMIT_CODE) {
         console.warn(`[一键切磋] 限频 400340，等待 11s 后重试`);
         message.warning("触发限频，暂停11秒后重试…");
-        await new Promise((r) => setTimeout(r, 11000));
+        await waitForDuel(11000);
+        if(stopped)return null;
         const retry = await tokenStore.sendMessageWithPromise(
           tokenId,
           "fight_startpvp",
@@ -1215,7 +883,8 @@ const handleBatchDuel = async () => {
       if (msg.includes(String(RATE_LIMIT_CODE))) {
         console.warn(`[一键切磋] 限频异常，等待 11s 后重试`);
         message.warning("触发限频，暂停11秒后重试…");
-        await new Promise((r) => setTimeout(r, 11000));
+        await waitForDuel(11000);
+        if(stopped)return null;
         try {
           return await tokenStore.sendMessageWithPromise(
             tokenId,
@@ -1241,7 +910,9 @@ const handleBatchDuel = async () => {
 
     try {
       for (let i = 0; i < ROUNDS; i++) {
+        if(stopped)return false
         const result = await doOneFight(roleId);
+        if(stopped)return false
         const battle = (result?.battleData ?? result?.body?.battleData)?.result;
         if (battle?.isWin == null) {
           sim.status = result == null ? "timeout" : "invalid";
@@ -1258,7 +929,7 @@ const handleBatchDuel = async () => {
         }
         sim.completed = i + 1;
         if (sim.completed < ROUNDS) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
+          await waitForDuel(500);
         }
       }
     } catch (error) {
@@ -1276,23 +947,27 @@ const handleBatchDuel = async () => {
   try {
     const retryIds = [];
     // 第一轮：按顺序跑全部成员
-    for (const member of opponentMembers.value) {
+    for (const member of opponents) {
+      if(stopped)return
       if (!(await runMember(member.id))) retryIds.push(member.id);
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await waitForDuel(400);
     }
 
+    if(stopped)return
     if (retryIds.length) {
       message.info(`补跑 ${retryIds.length} 个异常账号…`);
       // 先缓一下，让服务端限频窗口过去
-      await new Promise((resolve) => setTimeout(resolve, RETRY_SWEEP_DELAY));
+      await waitForDuel(RETRY_SWEEP_DELAY);
 
       let recovered = 0;
       for (const roleId of retryIds) {
+        if(stopped)return
         const ok = await runMember(roleId);
         if (ok) recovered++;
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        await waitForDuel(400);
       }
 
+      if(stopped)return
       const stillFailed = retryIds.length - recovered;
       if (stillFailed > 0) {
         message.warning(`补跑完成：成功 ${recovered} 个，仍异常 ${stillFailed} 个`);
@@ -1302,7 +977,7 @@ const handleBatchDuel = async () => {
       }
     }
 
-    message.success("一键切磋完成");
+    if (!stopped) message.success("一键切磋完成");
   } catch (e) {
     console.error("[一键挑战] 异常中止", e);
     message.error(`一键挑战中止: ${e.message}`);
@@ -1547,6 +1222,8 @@ const columns = [
 
 //日期选择时调用查询战绩方法
 const fetchBattleRecordsByDate = (val) => {
+  if(batchDuelRunning.value)return
+  battleSimResults.value={}
   if (undefined != val) {
     queryDate.value = val
   } else {
@@ -1926,7 +1603,10 @@ onMounted(() => {
 });
 
 watch(selectedTokenId, (newTokenId, oldTokenId) => {
-  if (!newTokenId || newTokenId === oldTokenId) return;
+  if (newTokenId === oldTokenId) return;
+  stopDuel();
+  battleSimResults.value = {};
+  if(!newTokenId) return;
 
   currentClubInfo.value = null;
   battleInfo.value = null;

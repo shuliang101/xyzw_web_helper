@@ -544,7 +544,7 @@ export async function copyToClipboard(text) {
     textArea.select();
 
     try {
-      document.execCommand("copy");
+      if (!document.execCommand("copy")) throw new Error("复制失败");
     } catch (err) {
       throw new Error("复制失败");
     } finally {

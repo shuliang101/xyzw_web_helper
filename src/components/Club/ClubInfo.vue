@@ -270,7 +270,14 @@
 
           <n-tab-pane name="members" tab="成员" display-directive="show:lazy">
             <div class="members" ref="exportDom">
-              <n-data-table
+              <template v-if="useCards && !isExporting">
+                <n-space style="margin-bottom:12px">
+                  <n-button :loading="batchLoading" @click="fetchAllMembersLineup()">获取阵容</n-button>
+                  <n-button @click="handleExportImage()">导出图片</n-button>
+                </n-space>
+                <RowCards :columns="memberColumns[0].children" :rows="topMembers"/>
+              </template>
+                <n-data-table v-else
                 :columns="memberColumns"
                 :data="topMembers"
                 :bordered="false"
@@ -316,7 +323,7 @@
     :show-close="false"
   >
     <template #header-extra>
-      <span v-if="playerInfo" class="player-id">ID: {{ playerInfo.id }}</span>
+      <PlayerId v-if="playerInfo" :role-id="playerInfo.id" />
     </template>
 
     <div v-if="playerInfo" class="player-info-content">
@@ -380,6 +387,7 @@
         <PetBadge :pet="playerInfo.pet" />
       </div>
 
+      <FightPvp v-if="showPlayerInfoModal" :opponent="playerInfo" :disabled="queryLoading" />
       <div class="hero-section">
         <h4>武将阵容</h4>
         <div
@@ -595,6 +603,11 @@
 </template>
 
 <script setup>
+import FightPvp from '@/components/cards/FightPvp.vue'
+import PlayerId from '@/components/Common/PlayerId.vue'
+import {useSectionTab} from '@/mobile/catalog'
+import {usePhone} from '@/mobile/catalog'
+import RowCards from '@/mobile/RowCards.vue'
 import { ref, computed, onMounted, onUnmounted, h, reactive, watch, nextTick } from "vue";
 import { useMessage, useDialog, NDataTable, NModal, NAvatar, NTag, NDescriptions, NDescriptionsItem, NButton, NSpace, NIcon, NGrid, NGi, NStatistic, NThing, NAlert, NCollapse, NCollapseItem, NCard } from "naive-ui";
 import { useTokenStore } from "@/stores/tokenStore";
@@ -1757,6 +1770,8 @@ const formatNumber = (num) => {
   if (n >= 1e4) return (n / 1e4).toFixed(2) + "万";
   return String(n);
 };
+useSectionTab('club',activeTab,["overview","members","history","weirdtower"])
+const useCards=usePhone()
 </script>
 
 <style scoped lang="scss">

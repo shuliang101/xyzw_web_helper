@@ -124,7 +124,8 @@
           >一键停用</n-button>
         </n-space>
       </template>
-      <n-data-table
+      <RowCards v-if="useCards" :columns="memberColumns" :rows="members"/>
+        <n-data-table v-else
         :columns="memberColumns"
         :data="members"
         :loading="loading"
@@ -149,6 +150,8 @@
 </template>
 
 <script setup>
+import {usePhone} from '@/mobile/catalog'
+import RowCards from '@/mobile/RowCards.vue'
 import { computed, h, onMounted, reactive, ref } from "vue";
 import { NSelect, NSwitch, useMessage } from "naive-ui";
 import api from "@/api";
@@ -302,6 +305,8 @@ async function loadAll() {
     Object.assign(clubInfo, info || {});
     members.value = memberList || [];
     logs.value = logList || [];
+  } catch (error) {
+    message.error(error?.message || "营地数据加载失败");
   } finally {
     loading.value = false;
   }
@@ -387,6 +392,7 @@ async function runNow() {
   }
 }
 onMounted(loadAll);
+const useCards=usePhone()
 </script>
 
 <style scoped>

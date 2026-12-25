@@ -1,5 +1,6 @@
 <template>
-  <div class="dashboard-page">
+  <MobileHome v-if="phone" @all="showAll" />
+  <div v-else class="dashboard-page">
     <!-- 主要内容 -->
     <main class="dashboard-main">
       <div class="main-container">
@@ -53,6 +54,8 @@
 </template>
 
 <script setup>
+import MobileHome from '@/mobile/MobileHome.vue'
+import { usePhone } from '@/mobile/catalog'
 import { ref, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useMessage } from "naive-ui";
@@ -69,6 +72,9 @@ import {
 import useIndexedDB from "@/hooks/useIndexedDB";
 import lz4 from "lz4js";
 
+import { inject } from 'vue'
+const phone = usePhone()
+const showAll = inject('showMobileDirectory')
 const router = useRouter();
 const message = useMessage();
 const tokenStore = useTokenStore();

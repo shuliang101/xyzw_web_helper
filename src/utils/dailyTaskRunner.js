@@ -1,4 +1,5 @@
-﻿import { useTokenStore } from "@/stores/tokenStore";
+﻿import { addEventAppointment } from "../../server/shared/eventAppointment.js";
+import { useTokenStore } from "@/stores/tokenStore";
 import {
   buildDailySettingsKeySets,
   createDefaultDailySettings,
@@ -278,6 +279,10 @@ export class DailyTaskRunner {
     const statisticsTime = roleData.statisticsTime ?? {};
 
     const taskList = [];
+    addEventAppointment(taskList, settings,
+      (cmd, params) => this.tokenStore.sendMessageWithPromise(tokenId, cmd, params, 8000),
+      (text, type) => this.log(text, type),
+    );
 
     // 答题固定纳入每日任务流程，不需要额外勾选
     taskList.push({
